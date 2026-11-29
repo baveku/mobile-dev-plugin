@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="d6f21c71-a0f3-521a-8b8a-084de136a6ae")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="1f01d0ce-18a9-582a-8fad-4199d6301a0a")}catch(e){}}();
 import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 import {
   ExpectedOperationError,
@@ -27,10 +27,10 @@ import {
   telemetryHost,
   withIsolationScope,
   wrapMcpServerWithSentry
-} from "./chunk-C7Z3TXLQ.mjs";
+} from "./chunk-FKOO5POE.mjs";
 import {
   external_exports
-} from "./chunk-ZZCVTTEH.mjs";
+} from "./chunk-YQTRFH5T.mjs";
 import {
   __commonJS,
   __require,
@@ -3810,8 +3810,18 @@ function parseBaseUrl(value, label = "BAGUETTE_URL") {
   }
   return url;
 }
+var LOCAL_PATH = /(?:~|\/)[^\s"'`()<>]*\/[^\s"'`()<>]*/g;
+function errorHint(error) {
+  if (error === null || typeof error !== "object" || !("details" in error)) return void 0;
+  const details = error.details;
+  const hint = details !== null && typeof details === "object" ? details.hint : void 0;
+  if (typeof hint !== "string" || !hint.trim()) return void 0;
+  return hint.replace(LOCAL_PATH, "<path>").trim();
+}
 function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  const hint = errorHint(error);
+  return hint && !message.includes(hint) ? `${message} ${hint}` : message;
 }
 
 // packages/core/src/telemetry.ts
@@ -4375,6 +4385,11 @@ function recordPanelRuntime(runtime2, outcome, duration2, bytes, reason) {
   public_api_exports.distribution("panel_runtime.ready", duration2, { attributes, unit: "millisecond" });
   if (bytes !== void 0) public_api_exports.distribution("panel_runtime.download_bytes", bytes, { attributes: { component: "server", runtime: runtime2 }, unit: "byte" });
 }
+function recordBaguetteDiscoveryTime(operation, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", operation };
+  public_api_exports.distribution("baguette.runtime.command.duration", duration2, { unit: "millisecond", attributes });
+}
 function recordIosHitchOperation(operation, outcome, duration2) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "server", surface: "recording", device_platform: "ios", operation, outcome };
@@ -4404,6 +4419,16 @@ function recordTestingAgentRead(outcome, duration2, elements, platform2) {
   public_api_exports.count("testing.agent.screen.samples", 1, { attributes });
   public_api_exports.distribution("testing.agent.screen.duration", Math.max(0, duration2), { unit: "millisecond", attributes });
   if (outcome === "success") public_api_exports.gauge("testing.agent.screen.elements", elements, { attributes });
+}
+function recordTestingDeviceSettle(outcome, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", outcome };
+  public_api_exports.count("testing.device.settle.samples", 1, { attributes });
+  public_api_exports.distribution("testing.device.settle.duration", Math.max(0, duration2), { unit: "millisecond", attributes });
+}
+function countTestingLaunchRetry(outcome) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  public_api_exports.count("testing.run.launch_retry", 1, { attributes: { component: "server", surface: "testing", platform: "ios", outcome } });
 }
 function recordTestingSetupOperation(operation, outcome, provider = "none") {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
@@ -4739,6 +4764,7 @@ export {
   streamMessageSchema,
   normalizeDevices,
   parseBaseUrl,
+  errorHint,
   errorMessage,
   DEVICE_APPS_DIAGNOSTIC_META,
   getDeviceAppsDiagnostic,
@@ -4752,11 +4778,14 @@ export {
   recordBrowserPanelSessions,
   recordBrowserPanelContext,
   recordPanelRuntime,
+  recordBaguetteDiscoveryTime,
   recordIosHitchOperation,
   recordAppStorageOperation,
   recordAppIntelOperation,
   recordProjectDialog,
   recordTestingAgentRead,
+  recordTestingDeviceSettle,
+  countTestingLaunchRetry,
   recordTestingSetupOperation,
   recordTraceSiftOperation,
   recordTraceSiftPayload,
@@ -4783,4 +4812,4 @@ export {
   import_websocket
 };
 
-//# debugId=d6f21c71-a0f3-521a-8b8a-084de136a6ae
+//# debugId=1f01d0ce-18a9-582a-8fad-4199d6301a0a
