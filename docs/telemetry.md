@@ -15,7 +15,8 @@ Apps hosts load the same panel and server; the Mac app runs the same server and 
 Behavior never depends on this value; it only attributes measurements and errors.
 
 - The Mac page names itself (`data-host="mac"`); the Mac app also starts the server
-  with `MOBILE_DEV_HOST=mac`.
+  with `MOBILE_DEV_HOST=mac`. The native window times its GitHub release request
+  with the local Instruments signpost `Check Mac app release` (category `updates`).
 - MCP Apps panels are labelled once connected: `codex` when the host advertises
   OpenAI extensions, otherwise the host's reported name mapped by `telemetryHost`
   (`claude` for Claude, `cursor` for Cursor, else `other`). Before the Cursor plugin,
@@ -203,15 +204,21 @@ The App Flow runtime state-variant pass has been removed from the product, and w
 Since 0.1.141, the `path` attribute on `app_flow.runtime.verify` covers a wider set of arrivals on the `runtime` side. Deterministic Fast now accepts the runtime's own readiness snapshot whenever that snapshot is complete — the target screen found and focused, its parameters matching, content present, and the dispatched navigator path focused — regardless of whether the readiness poll ended on `settled` or gave up on a timeout. Screens that never go quiet (live feeds) previously fell through to the vision judge and were counted as `judge`; they are now counted as `runtime`. The series name, unit (milliseconds), attribute names and verdict values are unchanged, so durations stay comparable across releases while the runtime/judge split shifts towards `runtime` at this release. The judge path remains for incomplete evidence. No new data is collected.
 Since 0.1.172, an owned Android backend starts only after the device reports `sys.boot_completed=1`, because adb lists a device seconds before Android starts the system services scrcpy needs. `android.backend.boot_wait.samples` and `android.backend.boot_wait.duration` measure that wait in milliseconds, only when the first check found the device still booting, with a fixed `outcome` of `booted` or `timeout` (after 120 s). They use the simulator surface and Android device platform, send no serials, device names or adb output, and honor telemetry opt-out. The wait ends before process spawn, so `android.backend.startup.duration` keeps excluding device boot.
 
+`simulator.boot.duration` measures the simulator boot request and the subsequent reported-state wait as separate millisecond distributions (`phase=request|state_wait`, `runtime=ios|tvos`). It covers the active Baguette request on iOS and the direct CoreSimulator request on tvOS. Resource optimization remains measured by `resource_saving.duration` after the state wait. The series has simulator surface and iOS platform attribution, with no device identifiers or paths, and honors telemetry opt-out.
+
 Android panel stream-opening calls allow 180 s for the boot wait, backend startup and request overhead. Existing UI connection and first-frame timings continue to measure the whole connection attempt.
 
 Since 0.1.140, `android.emulator.adb_reconnects` counts adb transport reconnects for emulators that stay unauthorized, with a fixed `trigger` (`boot` while waiting for an AVD, `selection` for an already running emulator). It uses the simulator surface and Android emulator context and sends no serials, AVD names or adb output. Existing Android startup diagnostics and MCP tool errors cover the boot outcome.
 
 Since 0.1.139, `ios.accessibility_bridge.restarts` counts restarts of the simulator's CoreSimulatorBridge after a describe-UI read reported no accessibility data, with a fixed `outcome` (`recovered`, `unavailable` or `failed`). Failed restarts also report a handled `simulator.accessibility_bridge` error. The existing `inspection.tool` errors, sampled MCP traces and `ui.annotations.inspection` timings cover the retried read. No device identifiers, accessibility content or command output are sent.
 
+`baguette.framework_restart` counts attempts to restart the plugin's simulator backend after Xcode replaces CoreSimulator. Its `outcome` is `restarted` when the replacement process serves its device list or `failed` when recovery fails. File identities stay on the Mac.
+
 Since 0.1.134, physical iOS capture runs in the shared `ios-mirror-service` Node process. Existing native packet-processing, input acknowledgement, connection, resource, and crash instrumentation stays attached to the active capture. Native resource measurements now overlap that service's Node process rather than each chat's MCP process. The service uses centralized server initialization, its packaged development/release environment, and server-owned anonymous installation/process-session identity. UI decode/render timings and sampled MCP operations retain their existing boundaries. Subscriber keyframe requests no longer invalidate the shared native queue or release another panel’s touch. The native packet-processing and recovery measurements remain on this active path; the rebuilt addon retains matching debug symbols.
 
 `ios.mirror.shared.captures` and `ios.mirror.shared.subscribers` report active counts. `ios.mirror.shared.queue_dropped` counts frames discarded by subscriber queue overflow. Counts aggregate in 30-second windows and flush on service shutdown, using the simulator surface and physical iOS context. No per-frame events, device identifiers, subscription IDs, payloads, or paths are sent. The service clears its collection timer on shutdown and honors telemetry opt-out.
+
+Apple TV mirroring adds `ios.mirror.shared.apple_tv_captures` (a gauge on the same 30-second window) and `ios.mirror.stream_configured`, one count per decoder configuration, with the closed attributes `device_os` (`ios`/`tvos`) and `stream_class` (`uhd`/`hd`/`sd` × `8bit`/`10bit`), so 4K HDR streams are separable from SD ones. The panel counts `ui.video.ios.degraded` once per degraded (screenshot) mirror session. The native helper's own timings (`Connect`, `FrameProcess`, `Input`) are unchanged and carry no attributes, so they need no rebuild of the shared telemetry. Device identifiers, pairing records and addresses are never sent.
 
 Since 0.1.170, a physical iOS bezel that can't be rendered no longer fails `mobile_ios_mirror_session`. Mirroring opens without the frame, and an unexpected render failure reports a handled `ios-mirror.bezel` error. The server keeps a missing frame for five minutes, so each hardware model reports at most once in that window instead of on every panel reconnect. A device type that Xcode doesn't have is expected: it counts as an `unsupported_platform` outcome and sends no event. Earlier releases reported these failures as `mobile_ios_mirror_session` errors, so compare `ios-mirror.bezel` with those events when reading trends. No metrics are added. The existing `server.error.outcome` count carries the new operation value.
 
@@ -940,3 +947,22 @@ this feature. Benchmark process measurements are local report artifacts and are
 not submitted to Sentry. Existing startup, stream and input coverage is retained.
 
 Physical iPhone recording and replay add no metrics. Testing Studio timings (`ui.testing.*`) already carry `device_platform` and `device_kind` (`physical` for hardware) from the device workspace whenever one device is shown, so hardware series are separable from simulator ones. agent-device failures now include its `details.hint` in the user-facing message and, for signing, Developer Mode and locked-device classes, are reported as expected outcomes. Hints have local paths replaced with `<path>`; log paths, team IDs, identities and device identifiers are never sent.
+
+## Testing Studio on Apple TV
+
+Testing Studio's measurements carry an `os` attribute, `ios` or `tvos`, for the work that differs between
+an iPhone/iPad and an Apple TV. Android work has none, and `device_os` on the mirror's stream metric is the
+same value under its older name. The panel splits these by `os`: `ui.testing.record_prepare` and
+`ui.testing.tree_read` (the recording's device), `ui.testing.run` (the run's device) and
+`ui.testing.matrix_run`. A matrix timing carries `os` only when every lane shares an OS family; a mixed
+run omits it. `ui.testing.matrix_lane`, `ui.testing.matrix_lane_passed` and `ui.testing.matrix_lane_failed`
+count lanes by `os`, and `ui.testing.record_start_os` counts recordings by `os`.
+
+Remote presses are bounded aggregates, never a span each. The panel adds `ui.testing.remote_press` for each
+press it takes and `ui.testing.press_until_focused.found` / `.exhausted` for how a `pressUntilFocused`
+ended, all with `os=tvos`, in the existing 30-second window. The server adds
+`testing.remote.press.samples` and `testing.remote.press.duration` (`outcome=success|failed`) for
+`mobile_testing_press`, and `testing.press_until_focused.samples` / `.presses` (`outcome=found|exhausted`)
+for an agent recording's `pressUntilFocused`. `mobile_testing_press` is a frequent tool, so it gets no
+`tools/call` span. Buttons, selectors, labels, device identifiers and app ids are never sent, and
+telemetry opt-out stops them all.

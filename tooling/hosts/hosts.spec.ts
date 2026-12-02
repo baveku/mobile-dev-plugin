@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { getToolUiResourceUri } from "@modelcontextprotocol/ext-apps/app-bridge";
 import Ajv2020 from "ajv/dist/2020.js";
 import { codexToolBudget } from "../../apps/codex-plugin/tooling/codex-tool-limits.mjs";
 import { oversizedFiles, PANEL_PARTS } from "../host-runtime.mjs";
@@ -100,6 +101,32 @@ test.describe("MCP Apps hosts", () => {
     await expect(picker.getByText(/Install Android SDK Platform-Tools.*SDK Manager/)).toBeVisible();
   });
 
+  test("the device picker distinguishes a failed simulator lookup from an empty list", async ({ openView, server }) => {
+    test.skip(hasPanel(server) === false, "This target opens the workspace in a separate browser tab.");
+    const callTool = server.client.callTool.bind(server.client);
+    let failed = true;
+    server.client.callTool = async (request, ...options) => {
+      if (request.name === "mobile_list_ios_devices") return { content: [], structuredContent: { physicalDevices: [] } };
+      if (request.name === "mobile_list_simulators") {
+        if (failed) return { isError: true, content: [{ type: "text", text: "Simulator backend could not restart" }] };
+        return { content: [], structuredContent: { connected: true, managed: true, baseUrl: "", devices: [] } };
+      }
+      return callTool(request, ...options);
+    };
+    const { view } = await openView("mobile_open_simulator");
+    const addDevice = view.getByRole("button", { name: "Add device" });
+    await addDevice.click();
+    const picker = view.getByRole("dialog", { name: "Choose devices" });
+    const ios = picker.getByRole("region", { name: "iOS" });
+    const error = ios.getByText("Could not load iOS simulators.");
+    const empty = ios.getByText("No devices found");
+    await expect(error).toBeVisible();
+    await expect(empty).toBeHidden();
+    failed = false;
+    await expect(empty).toBeVisible();
+    await expect(error).toBeHidden();
+  });
+
   test("the workspace opens every tool without errors", async ({ openView, pageErrors, server }) => {
     test.skip(hasPanel(server) === false, "This target's server renders no panel in the chat.");
     const { view } = await openView("mobile_open_workspace");
@@ -189,11 +216,11 @@ test.describe("MCP Apps hosts", () => {
     // This asks for the row itself rather than for `split`, which is false outside the fullscreen
     // workspace — the mirror then kept the 60% default meant for a tool stacked under it, and the
     // preview and the steps were left sharing the height below it.
-    for (const displayMode of ["fullscreen", "inline"] as const) {
+    for (const entrypoint of ["mobile_open_workspace", "mobile_open_simulator"]) {
       await page.setViewportSize({ width: 1280, height: 800 });
       const device = { udid: "phone", name: "iPhone", runtime: "iOS", state: "Shutdown" };
       const inventory = { ios: [device], android: [] };
-      const { view } = await openView("mobile_open_workspace", { displayMode, inventory, arguments: { deviceId: device.udid } });
+      const { view } = await openView(entrypoint, { inventory, arguments: { deviceId: device.udid } });
       await view.locator("#tool-select").click();
       await view.getByRole("option", { name: "Testing" }).click();
       await view.locator("[data-testing-recorder-workspace]").waitFor();
@@ -203,9 +230,9 @@ test.describe("MCP Apps hosts", () => {
       };
       // The panel's own padding and the gaps between the panes come off the two that are read, so
       // the shares are 25/45/30 of the pane area and a little under that of the window.
-      expect(await share("#simulators-resizable"), `the mirror in ${displayMode}`).toBe(25);
-      expect(await share("#testing-preview-resizable"), `the preview in ${displayMode}`).toBeGreaterThan(40);
-      expect(await share("#testing-steps-resizable"), `the steps in ${displayMode}`).toBeGreaterThan(26);
+      expect(await share("#simulators-resizable"), `the mirror in ${entrypoint}`).toBe(25);
+      expect(await share("#testing-preview-resizable"), `the preview in ${entrypoint}`).toBeGreaterThan(40);
+      expect(await share("#testing-steps-resizable"), `the steps in ${entrypoint}`).toBeGreaterThan(26);
       // And in that order, left to right: the mirror leads, because it is what is acted on.
       const mirror = await view.locator("#simulators-resizable").boundingBox();
       const preview = await view.locator("#testing-preview-resizable").boundingBox();
@@ -241,9 +268,31 @@ test.describe("MCP Apps hosts", () => {
     await expect(view.getByRole("button", { name: "Back to chat" })).toHaveCount(target === "codex" ? 0 : 1);
   });
 
-  test("the panel beside the chat opens inline", async ({ openView, pageErrors, server }) => {
+  test("Codex offers only the sidebar for live devices and keeps chat cards inline", async ({ server, target }) => {
+    test.skip(target !== "codex");
+    for (const name of ["mobile_open_simulator", "mobile_open_workspace", "mobile_render_performance_recording", "mobile_compare_performance_recordings", "mobile_analyze_profile"]) {
+      const tool = server.tools.find(candidate => candidate.name === name);
+      if (!tool) throw new Error(`Missing tool ${name}`);
+      const uri = getToolUiResourceUri(tool);
+      if (!uri) throw new Error(`Missing UI resource for ${name}`);
+      const live = name === "mobile_open_simulator" || name === "mobile_open_workspace";
+      const expected = live
+        ? { preferredDisplayMode: "fullscreen", availableDisplayModes: ["fullscreen"] }
+        : { preferredDisplayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] };
+      const oldUri = uri.replace(/\/\d+\.\d+\.\d+\//, "/0.1.194/");
+      for (const address of [uri, oldUri]) {
+        const resource = await server.client.readResource({ uri: address });
+        const [content] = resource.contents;
+        expect(content._meta?.["openai/ui"], address).toEqual(expected);
+        const sidebarPage = typeof content.text === "string" && /<html [^>]*data-sidebar-only\b/.test(content.text);
+        expect(sidebarPage, address).toBe(live);
+      }
+    }
+  });
+
+  test("the panel opens beside the chat", async ({ openView, pageErrors, server }) => {
     test.skip(hasPanel(server) === false, "This target's server renders no panel in the chat.");
-    const { view } = await openView("mobile_open_simulator", { displayMode: "inline" });
+    const { view } = await openView("mobile_open_simulator");
     await expect(view.getByRole("button", { name: "Add device" })).toBeAttached();
     expect(pageErrors).toEqual([]);
   });
@@ -251,7 +300,7 @@ test.describe("MCP Apps hosts", () => {
   test("a targeted panel initialized while hidden shows the device picker and keeps tools collapsed", async ({ openView, page, pageErrors, target }) => {
     test.skip(target !== "codex", "Codex retains inactive panels before displaying them.");
     const { view } = await openView("mobile_open_simulator", {
-      arguments: { platform: "android" }, displayMode: "inline", initiallyHidden: true,
+      arguments: { platform: "android" }, initiallyHidden: true,
     });
     const empty = view.locator('[role="status"]').filter({ hasText: "Requested Android device unavailable" });
     await expect(empty).toBeAttached();

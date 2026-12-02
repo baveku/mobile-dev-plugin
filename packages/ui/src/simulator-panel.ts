@@ -34,6 +34,9 @@ import type { AndroidVideoBatch } from "./android-video.ts";
 import type { HostBridge } from "./host-bridge.ts";
 import { isDeviceActive } from "./device-layout.ts";
 import { isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
+import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
+import type { RemoteButton } from "@mobile-dev/shared/test-recording.ts";
+import { remotePress, appleTvIdleState, degradedNotice, degradedReason, isPhysicalAppleTv, pollScreenshots, LONG_PRESS_MS } from "./apple-tv-mirror.ts";
 
 export function createSimulatorPanel(
   app: HostBridge,
@@ -41,6 +44,7 @@ export function createSimulatorPanel(
   inventory: DeviceInventory,
   panelContext: PanelContext,
   activate: () => void,
+  options: { tvRemoteWarmupDelayMs?: number } = {},
 ) {
   function element<T extends HTMLElement = HTMLElement>(id: string): T { return root.querySelector(`[data-element="${id}"]`) as T; }
   const platform = inventory.platform;
@@ -61,7 +65,13 @@ export function createSimulatorPanel(
   bezelImage.addEventListener("error", () => { setBezel(); fitScreen(); });
   const screenshotButton = element<HTMLButtonElement>("screenshot");
   let selected: SimulatorDevice | undefined;
-  type PanelStream = { id: string; frameUri: string; epoch: number; platform: "ios" | "android"; physicalIos: boolean; generation?: number; controller: AbortController; input?: StreamInput; reader?: FrameStream<ImageBitmap>; closing?: Promise<void> };
+  const tvRemoteSession = `mobile-dev-tv-${crypto.randomUUID()}`;
+  let tvRemoteDeviceId: string | undefined;
+  let tvRemoteQueue = Promise.resolve();
+  // True from the first TV frame until the remote session is open (or failed), and during a retry open.
+  let tvRemotePreparing = false;
+  let tvWarmupTimer: ReturnType<typeof setTimeout> | undefined;
+  type PanelStream = { id: string; frameUri: string; epoch: number; platform: "ios" | "android"; physicalIos: boolean; degraded?: boolean; generation?: number; controller: AbortController; input?: StreamInput; reader?: FrameStream<ImageBitmap>; closing?: Promise<void> };
   const reconnect = new ReconnectLoop();
   let stream: PanelStream | undefined;
   let ready = false;
@@ -81,10 +91,12 @@ export function createSimulatorPanel(
   let disposing: Promise<void> | undefined;
   let screenshotAttachmentError = "";
   let discoveryError = "";
+  // Set while an Apple TV is mirrored from screenshots, so later notice() calls keep saying why.
+  let degradedMessage = "";
 
   function notice(message = "") {
     if (screenshotAttachmentError) message = screenshotAttachmentError;
-    else if (message.length === 0) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : inventory.error);
+    else if (message.length === 0) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : degradedMessage || inventory.error);
     element("notice-message").textContent = message;
     element("notice").title = message;
     element("notice").classList?.toggle("text-destructive", inputBlocked);
@@ -102,7 +114,7 @@ export function createSimulatorPanel(
     element<HTMLButtonElement>("start-device").disabled = busy || !toolsAvailable || !selected || selected.kind === "physical" || selected.state === "Booted" || disposed;
     const connected = selectedDeviceConnected();
     const physicalIos = selected?.kind === "physical" && selected.platform === "ios";
-    const screenshotReady = physicalIos ? ready && stream?.physicalIos === true : inventory.status?.connected;
+    const screenshotReady = physicalIos ? ready && stream?.physicalIos === true && stream.degraded !== true : inventory.status?.connected;
     screenshotButton.disabled = busy || !toolsAvailable || !connected || !screenshotReady || !panelContext.canAttachScreenshots || disposed;
     screenshotButton.title = panelContext.canAttachScreenshots ? "Screenshot to chat and clipboard" : "This host does not support screenshot attachments";
     const annotationState = annotations.getSnapshot();
@@ -116,14 +128,30 @@ export function createSimulatorPanel(
     return physicalIos ? selected?.state === "connected" : selected?.state === "Booted";
   }
 
+  function isTvOS() { return isTvOSRuntime(selected?.runtime); }
+
+  function remoteReady() { return ready || stream?.degraded === true; }
+
   function deviceButtons() {
     const state = annotations.getSnapshot();
-    const unsupported = selected?.kind === "physical" && selected.platform === "ios";
-    const active = ready && stream != null && !unsupported && !stream.physicalIos && !inputBlocked && !busy && toolsAvailable && !state.selecting && !state.draft;
+    // A physical iPhone takes touch only; an Apple TV takes remote presses through agent-device.
+    const unsupported = selected?.kind === "physical" && selected.platform === "ios" && !isTvOS();
+    const active = remoteReady() && stream != null && !unsupported && (!stream.physicalIos || isTvOS()) && !inputBlocked && !busy && toolsAvailable && !state.selecting && !state.draft;
+    const tv = isTvOS();
+    element("tv-remote-status").hidden = !(tv && tvRemotePreparing && !unsupported);
+    const label = element("platform-label");
+    if (label) label.textContent = tv ? (isPhysicalAppleTv(selected) ? "tvOS · Unverified" : "tvOS") : platform === "ios" ? "iOS" : "Android";
+    canvas.ariaLabel = tv ? "tvOS screen. Use the remote controls or arrow keys, Enter, and Escape to interact." : `${platform === "ios" ? "iOS" : "Android"} screen. Click or drag to interact. Focus to type.`;
+    root.querySelectorAll<HTMLButtonElement>("[data-tv-key]").forEach(button => {
+      button.hidden = !tv;
+      button.classList?.toggle("hidden", !tv);
+      button.disabled = !tv || !active || tvRemotePreparing;
+    });
     const buttons = root.querySelectorAll<HTMLButtonElement>("[data-button]");
     buttons.forEach(button => {
+      button.hidden = tv && button.dataset.button === "app-switcher";
       const label = button.dataset.button === "home" ? "Home" : "App switcher";
-      button.disabled = !active;
+      button.disabled = !active || button.hidden || tv && tvRemotePreparing;
       button.dataset.unsupported = unsupported ? "true" : "false";
       button.title = unsupported ? `${label} is unavailable on physical iOS devices` : label;
     });
@@ -131,6 +159,8 @@ export function createSimulatorPanel(
 
   function send(message: StreamMessage) {
     if (!ready || !stream || inputBlocked) return;
+    // Baguette's simulated HID input can abort tvOS backboardd, including keyboard keys.
+    if (isTvOS()) return;
     // Every input can change the screen, so a tree read before it no longer describes what the
     // next tap lands on. Typing and the hardware buttons go through here too, not just touches.
     if (isRecordingSelected()) testRecorder.invalidate();
@@ -141,6 +171,96 @@ export function createSimulatorPanel(
       return;
     }
     stream.input?.send(message);
+  }
+
+  // Opens the agent-device session the TV remote drives. Runs on tvRemoteQueue. Returns false when the
+  // device changed or the panel closed while opening, after releasing the session.
+  async function ensureTvRemoteSession(deviceId: string): Promise<boolean> {
+    // A release the recorder started may still be closing its session; opening ours now would collide with it.
+    await testRecorder.released();
+    // A run owns the simulator from its first release to its end.
+    if (testRecorder.getSnapshot().run?.state === "running") return false;
+    if (tvRemoteDeviceId !== deviceId) {
+      const setupStarted = performance.now();
+      if (tvRemoteDeviceId) await call("device_close", { session: tvRemoteSession }, { timeout: 30000 });
+      tvRemoteDeviceId = undefined;
+      await call("device_open", { platform: "ios", udid: deviceId, session: tvRemoteSession }, { timeout: 90000 });
+      tvRemoteDeviceId = deviceId;
+      recordUiTiming("ui.tv_remote.setup", performance.now() - setupStarted);
+    }
+    if (selected?.udid === deviceId && !disposed) return true;
+    await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
+    tvRemoteDeviceId = undefined;
+    return false;
+  }
+
+  function cancelTvWarmup() {
+    if (tvWarmupTimer !== undefined) clearTimeout(tvWarmupTimer);
+    tvWarmupTimer = undefined;
+    if (tvRemotePreparing) { tvRemotePreparing = false; deviceButtons(); }
+  }
+
+  // The first open starts (and after a runner change, builds) the agent-device runner, which can take
+  // seconds to minutes and competes with a simulator that is still settling after boot. Start it a few
+  // seconds after the first TV frame, with the remote locked and a spinner shown, so the first press is
+  // instant. A failure stays quiet and unlocks the remote: the next press retries and reports it.
+  function warmTvRemote() {
+    const deviceId = selected?.udid;
+    if (!deviceId || !isTvOS() || disposed || tvRemoteDeviceId === deviceId || tvWarmupTimer !== undefined || testRecorder.isAgentRecording(deviceId) || isRecordingSelected()) return;
+    tvRemotePreparing = true;
+    tvWarmupTimer = setTimeout(() => {
+      tvWarmupTimer = undefined;
+      tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
+        try {
+          if (await ensureTvRemoteSession(deviceId)) {
+            // device_open does not start the XCUITest runner; the first runner command does, and costs
+            // seconds (measured ~2-6s, versus ~0.34s afterwards). A read-only alert lookup pays that
+            // here, behind the spinner, without sending a remote press. "No alert" is the expected answer.
+            await call("device_alert", { session: tvRemoteSession, action: "get" }, { timeout: 90000 }).catch(() => {});
+          }
+        } catch (error) { captureUiError(error, "ui.tv_remote.warmup"); }
+        finally { if (tvWarmupTimer === undefined) { tvRemotePreparing = false; deviceButtons(); } }
+      });
+    }, options.tvRemoteWarmupDelayMs ?? 4000);
+  }
+
+  // While Testing Studio records an Apple TV, the recorder's own agent-device session owns the
+  // simulator, and agent-device allows one session per device. The mirror's remote session is
+  // closed before the recorder first reads the screen, and presses go through the recorder so each
+  // one is a step as well as an input. Queued with the opens so a warm-up still in flight is closed too.
+  function releaseTvRemote(): Promise<void> {
+    cancelTvWarmup();
+    tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
+      if (!tvRemoteDeviceId) return;
+      await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
+      tvRemoteDeviceId = undefined;
+    });
+    return tvRemoteQueue;
+  }
+
+  testRecorder.registerMirrorRelease(releaseTvRemote);
+
+  function sendTvRemote(code: string, heldMs?: number) {
+    const press = remotePress(code, heldMs);
+    const button = press?.button;
+    const durationMs = press?.durationMs;
+    const deviceId = selected?.udid;
+    if (!button || !deviceId || !isTvOS() || !remoteReady() || tvRemotePreparing || inputBlocked || disposed || testRecorder.isAgentRecording(deviceId)) return;
+    if (isRecordingSelected()) { testRecorder.recordPress(button, durationMs); return; }
+    tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
+      try {
+        if (tvRemoteDeviceId !== deviceId) { tvRemotePreparing = true; deviceButtons(); }
+        try { if (!await ensureTvRemoteSession(deviceId)) return; }
+        finally { if (tvWarmupTimer === undefined && tvRemotePreparing) { tvRemotePreparing = false; deviceButtons(); } }
+        const inputStarted = performance.now();
+        try { await call("device_tv-remote", { session: tvRemoteSession, button, ...(durationMs === undefined ? {} : { durationMs }) }, { timeout: 90000 }); }
+        finally { recordUiTiming("ui.device_input.round_trip", performance.now() - inputStarted); }
+        notice();
+      } catch (error) {
+        notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.");
+        captureUiError(error, "ui.tv_remote.input");
+      }
+    });
   }
 
   function flushInput(session: PanelStream): Promise<void> {
@@ -173,7 +293,7 @@ export function createSimulatorPanel(
       if (session.epoch !== epoch) return;
       const failure = error as Error & { inputBlocked?: boolean; streamDisconnected?: boolean };
       if (failure.inputBlocked) inputBlocked = true;
-      ready = false;
+      ready = false; cancelTvWarmup();
       cancelPointer();
       notice(failure.streamDisconnected ? "Reconnecting…" : failure.message ?? "Simulator input failed.");
       controls();
@@ -201,7 +321,7 @@ export function createSimulatorPanel(
     session.closing = (async () => {
       if (graceful) await flushInput(session);
       session.input?.close();
-      if (stream === session) { cancelPointer(); stream = undefined; ready = false; controls(); }
+      if (stream === session) { cancelPointer(); stream = undefined; ready = false; cancelTvWarmup(); controls(); }
       try { await call(session.physicalIos ? "mobile_ios_mirror_close" : session.platform === "android" ? "mobile_android_stream_close" : "mobile_stream_close", { sessionId: session.id }, { timeout: 3000 }); }
       catch { /* Idle streams also expire on the server. */ }
     })();
@@ -215,7 +335,7 @@ export function createSimulatorPanel(
     reconnect.stop();
     epoch++;
     stream = undefined;
-    ready = false;
+    ready = false; cancelTvWarmup();
     inputRepairMessage = "";
     if (inputBlocked) { inputBlocked = false; notice(); }
     controls();
@@ -286,9 +406,13 @@ export function createSimulatorPanel(
    * screen. On physical iOS the runner tree is scaled into the mirror's pixel space.
    */
   const recorderReader = {
-    get fillOnly() { return selected?.kind === "physical" && selected.platform === "ios"; },
+    // A physical iPhone takes only touch samples and an Apple TV has no touch surface: both fill through the runner.
+    get fillOnly() { return selected?.kind === "physical" && selected.platform === "ios" || isTvOS(); },
+    get appleOs() { return isTvOS() ? "tvos" as const : undefined; },
     readComponents: async () => {
       if (!selected) return [];
+      // See `releaseTvRemote`: the recorder's session needs the simulator to itself.
+      if (isTvOS()) await releaseTvRemote();
       const { tree, screen } = await testRecorder.readTree(selected.udid, recordablePlatform(selected), selected.kind === "physical" ? "physical" : undefined);
       // `screen` is the space the runner measured in; `points` is the space the mirror maps
       // pointer events into. They agree on an iOS simulator and do not on Android, where scrcpy
@@ -303,8 +427,13 @@ export function createSimulatorPanel(
     perform: (action:
       | { kind: "tap"; point: { x: number; y: number } }
       | { kind: "type"; text: string; nodeId?: string }
-      | { kind: "swipe"; from: { x: number; y: number }; to: { x: number; y: number } }) => {
-      if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
+      | { kind: "swipe"; from: { x: number; y: number }; to: { x: number; y: number } }
+      | { kind: "press"; button: RemoteButton; durationMs?: number }) => {
+      if (action.kind === "press") {
+        if (selected) void testRecorder.pressTree(selected.udid, action.button, action.durationMs)
+          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed."));
+      }
+      else if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
       // The stream carries a swipe of its own, so a recorded `swipe` is taken as the gesture it
       // emits rather than merely written down. `duration` is in seconds here, and a third of one
       // is a deliberate drag: fast enough not to be read as a long press, slow enough that the
@@ -316,9 +445,9 @@ export function createSimulatorPanel(
       // there is no input message that clears a field. So a `fill` recorded into a field that
       // already has text leaves the app showing something the test will not produce — the step is
       // still right, the screen behind it is not. Non-ASCII is refused by the input schema.
-      else if (selected?.kind === "physical" && selected.platform === "ios") {
+      else if (selected?.kind === "physical" && selected.platform === "ios" || isTvOS()) {
         if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.");
-        else void testRecorder.fillTree(selected.udid, action.nodeId, action.text).catch(error => notice(error instanceof Error ? error.message : String(error)));
+        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error)));
       }
       else if (action.text) send({ type: "type", text: action.text });
     },
@@ -499,6 +628,16 @@ export function createSimulatorPanel(
     if (disposed) return;
     const wasActive = isDeviceActive(selected);
     const changed = selected?.udid !== device?.udid;
+    if (changed || (wasActive && !isDeviceActive(device) && isTvOS())) {
+      cancelTvWarmup();
+      // Also close on shutdown: the same UDID gets a new runner process after reboot.
+      // Checked inside the queue so a warm-up still opening for the old boot is closed too.
+      tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
+        if (!tvRemoteDeviceId) return;
+        await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
+        tvRemoteDeviceId = undefined;
+      });
+    }
     const active = isDeviceActive(device);
     if (reconnect.active && (changed || !active)) void disconnect();
     if (changed || (wasActive && !active)) detachRecorder();
@@ -508,6 +647,10 @@ export function createSimulatorPanel(
     }
     if (device === undefined) {
       empty("Device unavailable", "Reconnect this device or choose another with Add device.");
+    } else if (appleTvIdleState(device) && !active) {
+      // A sleeping Apple TV is idle, not broken: say how to wake it. The stream reconnects when it wakes.
+      const idle = appleTvIdleState(device)!;
+      empty(idle.title, idle.description);
     } else if (device.kind === "physical" && !active) {
       const description = device.state === "unauthorized"
         ? "Unlock the device and allow USB debugging, or pair it for wireless debugging."
@@ -538,7 +681,7 @@ export function createSimulatorPanel(
     const sessionEpoch = epoch;
     const udid = selected.udid;
     const showStreamError = (error: unknown) => {
-      ready = false;
+      ready = false; cancelTvWarmup();
       const message = error instanceof Error ? error.message : String(error);
       if (selected?.kind === "physical" && selected.platform === "ios") empty("Screen unavailable", message);
       notice(message);
@@ -557,7 +700,15 @@ export function createSimulatorPanel(
     const arguments_ = physicalIos ? { udid } : streamPlatform === "android" ? { deviceId: udid } : { udid, fps: 60 };
     // Android can wait two minutes for boot before its 30-second backend startup.
     const timeout = streamPlatform === "android" ? 180000 : 45000;
-    const result = await call(openTool, arguments_, { signal, timeout });
+    let result;
+    try { result = await call(openTool, arguments_, { signal, timeout }); }
+    catch (error) {
+      // An Apple TV whose display service refuses a video stream degrades to bounded screenshots.
+      const rejection = physicalIos && isTvOS() ? degradedReason(error) : undefined;
+      if (rejection === undefined) throw error;
+      await mirrorWithScreenshots(udid, sessionEpoch, signal, rejection);
+      return;
+    }
     const id = result._meta?.sessionId;
     const frameUri = result._meta?.frameUri;
     if (typeof id !== "string" || typeof frameUri !== "string") throw new StopReconnectError("The plugin did not return a stream session.");
@@ -573,7 +724,7 @@ export function createSimulatorPanel(
     notice();
     if (physicalIos === false) points = { width: data.definition.screen.rect.width, height: data.definition.screen.rect.height };
     stream = { id, frameUri, epoch: sessionEpoch, platform: streamPlatform, physicalIos, controller: new AbortController() };
-    ready = false;
+    ready = false; cancelTvWarmup();
     seenFrames = 0;
     firstFrameStartedAt = connectionStartedAt;
     controls();
@@ -589,6 +740,45 @@ export function createSimulatorPanel(
     finally { await closePanel(session); }
   }
 
+  // The only polling mirror path. It reuses the agent-device session the remote already drives, so a
+  // degraded Apple TV keeps its remote, and it stops at its own time bound (see SCREENSHOT_MIRROR).
+  async function mirrorWithScreenshots(udid: string, sessionEpoch: number, signal: AbortSignal, rejection: string) {
+    const degraded: PanelStream = { id: "degraded", frameUri: "", epoch: sessionEpoch, platform: "ios", physicalIos: true, degraded: true, controller: new AbortController() };
+    stream = degraded;
+    ready = false; cancelTvWarmup();
+    seenFrames = 0;
+    firstFrameStartedAt = performance.now();
+    degradedMessage = degradedNotice(rejection);
+    notice();
+    countUiEvent("ui.video.ios.degraded");
+    controls();
+    const pollSignal = AbortSignal.any([signal, degraded.controller.signal]);
+    try {
+      const outcome = await pollScreenshots({
+        signal: pollSignal,
+        shoot: shotSignal => {
+          const shot = tvRemoteQueue.catch(() => {}).then(async () => {
+            if (!await ensureTvRemoteSession(udid)) return undefined;
+            const result = await call("device_screenshot", { session: tvRemoteSession }, { signal: shotSignal, timeout: 30000 });
+            const image = result.content.find(item => item.type === "image");
+            return image && "data" in image && typeof image.data === "string" ? { mimeType: image.mimeType ?? "image/png", data: image.data } : undefined;
+          });
+          tvRemoteQueue = shot.then(() => {}, () => {});
+          return shot;
+        },
+        show: image => {
+          if (sessionEpoch !== epoch) return;
+          points = { width: image.width, height: image.height };
+          drawFrame(image, image.width, image.height);
+        },
+      });
+      if (outcome === "expired") throw new StopReconnectError("Screenshot mirroring paused after ten minutes. Select the Apple TV again to resume.");
+    } finally {
+      degradedMessage = "";
+      if (stream === degraded) { stream = undefined; ready = false; controls(); }
+    }
+  }
+
   const stopObservingFrames = platform === "ios" ? observeFrameArrivals() : undefined;
 
   async function receiveFrames(session: PanelStream, signal: AbortSignal) {
@@ -599,7 +789,7 @@ export function createSimulatorPanel(
       if (signal.aborted || session.epoch !== epoch) return;
       session.input?.clear();
       session.reader?.clearFrames();
-      releasePointer(); ready = false;
+      releasePointer(); ready = false; cancelTvWarmup();
       notice("Recovering iOS video…"); controls();
       await flushInput(session);
       if (signal.aborted || session.epoch !== epoch) return;
@@ -618,7 +808,7 @@ export function createSimulatorPanel(
           browserArrivedAt, result.frame?.sequence ?? null);
         if (result.connectionState === "reconnecting") {
           reader.clearFrames();
-          ready = false; cancelPointer(); session.input?.clear();
+          ready = false; cancelTvWarmup(); cancelPointer(); session.input?.clear();
           notice("Reconnecting…"); controls();
         }
         return { ...result, browserArrivedAt };
@@ -671,7 +861,7 @@ export function createSimulatorPanel(
     const frameMetric = platform === "ios" ? "ui.video.ios.frames" : "ui.video.android.frames";
     countUiEvent(frameMetric);
     frame.hidden = false; element("empty").hidden = true;
-    if (!ready) { ready = true; reconnect.connected(); notice(); controls(); }
+    if (!ready) { ready = true; reconnect.connected(); notice(); warmTvRemote(); controls(); }
     if (!frozenSelection && (!seenFrames || resized)) fitScreen();
     seenFrames++;
   }
@@ -685,7 +875,7 @@ export function createSimulatorPanel(
       if (signal.aborted || session.epoch !== epoch) return;
       session.input?.clear();
       cancelPointer();
-      ready = false;
+      ready = false; cancelTvWarmup();
       notice("Recovering physical device video…");
       controls();
       void call("mobile_ios_mirror_reset", { sessionId: session.id }, { timeout: 5000 }).catch(error => {
@@ -704,12 +894,12 @@ export function createSimulatorPanel(
         if (session.generation !== batch.generation) {
           session.input?.clear();
           cancelPointer();
-          ready = false;
+          ready = false; cancelTvWarmup();
           session.generation = batch.generation;
           controls();
         }
         await decoder.accept(batch);
-        if (seenFrames === 0 && performance.now() - opened > 15000) throw new Error("The iPhone has not produced a screen frame. Unlock it and retry.");
+        if (seenFrames === 0 && performance.now() - opened > 15000) throw new Error(isTvOS() ? "The Apple TV has not produced a screen frame. Wake it with its remote and retry." : "The iPhone has not produced a screen frame. Unlock it and retry.");
       }
     } finally { decoder.close(); }
   }
@@ -725,7 +915,7 @@ export function createSimulatorPanel(
     }, () => {
       if (signal.aborted || session.epoch !== epoch) return;
       session.input?.clear();
-      releasePointer(); ready = false;
+      releasePointer(); ready = false; cancelTvWarmup();
       notice("Recovering Android video…"); controls();
     });
     const uri = new URL(session.frameUri);
@@ -742,7 +932,7 @@ export function createSimulatorPanel(
         if (!content || !("text" in content)) throw new Error("The plugin returned an invalid Android video batch.");
         const batch = JSON.parse(content.text) as AndroidVideoBatch;
         after = batch.sequence;
-        if (generation !== batch.generation) { generation = batch.generation; session.input?.clear(); releasePointer(); ready = false; controls(); }
+        if (generation !== batch.generation) { generation = batch.generation; session.input?.clear(); releasePointer(); ready = false; cancelTvWarmup(); controls(); }
         await decoder.accept(batch);
         if (seenFrames !== previousFrames) { lastFrame = performance.now(); previousFrames = seenFrames; }
         if (performance.now() - lastFrame > 15000) throw new Error("Android video stopped producing frames. Reconnecting.");
@@ -810,6 +1000,7 @@ export function createSimulatorPanel(
     // drivers on one screen is solved by locking, not by hoping.
     if (testRecorder.isAgentRecording(selected?.udid)) return;
     if (!ready || inputBlocked || busy || event.button !== 0 || pointer) return;
+    if (isTvOS()) { canvas.focus(); return; }
     const position = mappedPoint(event);
     const edge: TouchInput["edge"] = position.y > points.height - 14 ? "bottom" : position.y < 14 ? "top" : undefined;
     const touch = { ...position, ...points, ...(edge ? { edge } : {}) };
@@ -891,8 +1082,14 @@ export function createSimulatorPanel(
       if (event.key === "Escape") { event.preventDefault(); cancelAnnotationPointer(); annotations.exit(); }
       return;
     }
-    if (stream?.physicalIos) return;
-    if (!ready || inputBlocked || busy || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (stream?.physicalIos && !isTvOS()) return;
+    if (!remoteReady() || tvRemotePreparing || inputBlocked || busy || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTvOS()) {
+      if (/^(Enter|Escape|Arrow(Up|Down|Left|Right))$/.test(event.code)) {
+        event.preventDefault(); sendTvRemote(event.code);
+      }
+      return;
+    }
     if (/^[\x20-\x7e]$/.test(event.key)) {
       event.preventDefault(); send({ type: "type", text: event.key });
     } else if (/^(Enter|Escape|Backspace|Tab|Arrow(Up|Down|Left|Right))$/.test(event.code)) {
@@ -902,7 +1099,7 @@ export function createSimulatorPanel(
   function paste(event: ClipboardEvent) {
     const annotationState = annotations.getSnapshot();
     if (annotationState.selecting || annotationState.draft) return;
-    if (!ready || !stream || stream.physicalIos || inputBlocked || busy || !toolsAvailable || disposed) return;
+    if (!ready || !stream || stream.physicalIos || isTvOS() || inputBlocked || busy || !toolsAvailable || disposed) return;
     event.preventDefault();
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (text.length === 0) return;
@@ -917,7 +1114,20 @@ export function createSimulatorPanel(
   canvas.addEventListener("paste", paste);
   element("start-device").addEventListener("click", () => { void action(start); });
   root.querySelectorAll<HTMLButtonElement>("[data-button]").forEach(button => {
-    button.addEventListener("click", () => { send({ type: "button", button: button.dataset.button === "home" ? "home" : "app-switcher" }); });
+    button.addEventListener("click", () => {
+      if (isTvOS()) sendTvRemote("Home");
+      else send({ type: "button", button: button.dataset.button === "home" ? "home" : "app-switcher" });
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-tv-key]").forEach(button => {
+    // Holding an on-screen remote button sends a long press whose duration is the hold.
+    let pressedAt: number | undefined;
+    button.addEventListener("pointerdown", () => { pressedAt = performance.now(); });
+    button.addEventListener("click", () => {
+      const held = pressedAt === undefined ? undefined : performance.now() - pressedAt;
+      pressedAt = undefined;
+      if (isTvOS() && !button.disabled) sendTvRemote(button.dataset.tvKey!, held !== undefined && held >= LONG_PRESS_MS ? held : undefined);
+    });
   });
   screenshotButton.addEventListener("click", () => { void action(async () => {
     if (!selected || !selectedDeviceConnected() || !panelContext.canAttachScreenshots) return;
@@ -990,6 +1200,8 @@ export function createSimulatorPanel(
     dispose() {
       if (disposing) return disposing;
       disposed = true;
+      testRecorder.registerMirrorRelease(undefined);
+      cancelTvWarmup();
       detachRecorder();
       window.removeEventListener("keydown", dismissRecorderMenu, true);
       settings.dispose();
@@ -1008,7 +1220,11 @@ export function createSimulatorPanel(
       window.removeEventListener("focus", onVisibility);
       root.removeEventListener("pointerdown", activate, { capture: true });
       root.removeEventListener("focusin", activate);
-      return disposing = disconnect();
+      return disposing = (async () => {
+        await disconnect();
+        await tvRemoteQueue;
+        if (tvRemoteDeviceId) await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
+      })();
     },
   };
 }

@@ -21,6 +21,13 @@ export function recordResourceSaving(platform: "ios" | "android", enabled: boole
   Sentry.metrics.distribution("resource_saving.duration", duration, { unit: "millisecond", attributes });
 }
 
+/** Separates simulator boot request latency from the subsequent reported-state wait. */
+export function recordSimulatorBoot(phase: "request" | "state_wait", runtime: "ios" | "tvos", duration: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "simulator", device_platform: "ios", device_kind: "simulator", runtime, phase };
+  Sentry.metrics.distribution("simulator.boot.duration", duration, { unit: "millisecond", attributes });
+}
+
 export function recordBrowserPanelSessions(active: number) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   Sentry.metrics.gauge("browser_panel.sessions", active, { attributes: { component: "server" } });
@@ -51,12 +58,26 @@ export function recordBaguetteDiscoveryTime(operation: "xcode-select" | "otool" 
   Sentry.metrics.distribution("baguette.runtime.command.duration", duration, { unit: "millisecond", attributes });
 }
 
-export function recordIosMirrorSharing(captures: number, subscribers: number, dropped: number) {
+export function recordBaguetteFrameworkRestart(outcome: "restarted" | "failed") {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", outcome };
+  Sentry.metrics.count("baguette.framework_restart", 1, { attributes });
+}
+
+export function recordIosMirrorSharing(captures: number, subscribers: number, dropped: number, appleTvCaptures = 0) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical" };
   Sentry.metrics.gauge("ios.mirror.shared.captures", captures, { attributes });
   Sentry.metrics.gauge("ios.mirror.shared.subscribers", subscribers, { attributes });
+  Sentry.metrics.gauge("ios.mirror.shared.apple_tv_captures", appleTvCaptures, { attributes });
   if (dropped > 0) Sentry.metrics.count("ios.mirror.shared.queue_dropped", dropped, { attributes });
+}
+
+/** One configured physical stream: the OS family and a bounded resolution and depth class, never a device identifier. */
+export function recordIosMirrorStream(appleOs: "ios" | "tvos", streamClass: string) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical", device_os: appleOs, stream_class: streamClass };
+  Sentry.metrics.count("ios.mirror.stream_configured", 1, { attributes });
 }
 
 export function recordIosHitchOperation(operation: "connect" | "finish", outcome: "success" | "failed", duration: number) {
@@ -454,4 +475,23 @@ export async function closeServerTelemetry() {
   } finally {
     await closeHttpRuntime();
   }
+}
+
+/**
+ * One Apple TV remote press through the recorder's device session, by OS family and outcome. A bounded
+ * count and timing, never a span per press, and never the button, device or app.
+ */
+export function recordTestingRemotePress(outcome: "success" | "failed", duration: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  Sentry.metrics.count("testing.remote.press.samples", 1, { attributes });
+  Sentry.metrics.distribution("testing.remote.press.duration", Math.max(0, duration), { unit: "millisecond", attributes });
+}
+
+/** How an agent recording's `pressUntilFocused` ended: focus arrived, or the bound ran out. Presses are a size, not content. */
+export function recordTestingPressUntilFocused(outcome: "found" | "exhausted", presses: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  Sentry.metrics.count("testing.press_until_focused.samples", 1, { attributes });
+  Sentry.metrics.distribution("testing.press_until_focused.presses", presses, { attributes });
 }

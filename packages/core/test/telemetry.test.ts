@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 import { MeasurementWindow, sampleTrace, scrubErrorEvent, scrubMetric, scrubSpan, sampleMetric, createErrorEventFilter, METRIC_SAMPLE_RATE, TELEMETRY_META_KEY } from "../../shared/src/telemetry.ts";
-import { captureServerError, installTracePropagation, instrumentMcpServer, IOSLogProcessingTelemetry, recordAndroidBackendStartup, recordAndroidBootWait, recordIosMirrorSharing, recordIosHitchOperation, recordBrowserPanelContext, recordBrowserPanelSessions, recordPanelRuntime, recordBaguetteDiscoveryTime, recordResourceSaving } from "../src/telemetry.ts";
+import { captureServerError, installTracePropagation, instrumentMcpServer, IOSLogProcessingTelemetry, recordAndroidBackendStartup, recordAndroidBootWait, recordIosMirrorSharing, recordIosMirrorStream, recordIosHitchOperation, recordBrowserPanelContext, recordBrowserPanelSessions, recordPanelRuntime, recordBaguetteDiscoveryTime, recordBaguetteFrameworkRestart, recordResourceSaving, recordSimulatorBoot, recordTestingPressUntilFocused, recordTestingRemotePress } from "../src/telemetry.ts";
 import { recordPluginUpdate } from "../../../apps/codex-plugin/server/plugin-updates.ts";
 import { deferEpisodeReport, ExpectedOperationError, FailureEpisodes } from "../../shared/src/error-reporting.ts";
 import { parseResourceInput } from "../src/resource-input.ts";
@@ -276,6 +276,30 @@ test("Android backend startup metrics retain product attribution and honor opt-o
   assert.equal(afterOptOut, sent);
 });
 
+test("simulator boot phases use bounded runtime attribution and honor opt-out", async t => {
+  const envelopes: Envelope[] = [];
+  Sentry.init({
+    dsn: "https://public@example.com/1", defaultIntegrations: false, beforeSendMetric: scrubMetric,
+    transport: () => ({ async send(envelope) { envelopes.push(envelope); return { statusCode: 200 }; }, async flush() { return true; } }),
+  });
+  const previous = process.env.MOBILE_DEV_TELEMETRY;
+  delete process.env.MOBILE_DEV_TELEMETRY;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.MOBILE_DEV_TELEMETRY;
+    else process.env.MOBILE_DEV_TELEMETRY = previous;
+    await Sentry.close();
+  });
+  recordSimulatorBoot("request", "tvos", 120);
+  recordSimulatorBoot("state_wait", "tvos", 350);
+  await Sentry.flush();
+  const sent = JSON.stringify(envelopes);
+  for (const fragment of ["simulator.boot.duration", "millisecond", '"surface":{"value":"simulator"', '"device_platform":{"value":"ios"', '"runtime":{"value":"tvos"', '"phase":{"value":"request"', '"phase":{"value":"state_wait"']) contains(sent, fragment);
+  process.env.MOBILE_DEV_TELEMETRY = "off";
+  recordSimulatorBoot("request", "ios", 999);
+  await Sentry.flush();
+  assert.equal(JSON.stringify(envelopes), sent);
+});
+
 test("plugin update metrics measure plugin work without device context and honor opt-out", async t => {
   const envelopes: Envelope[] = [];
   Sentry.init({
@@ -329,6 +353,64 @@ test("shared iOS capture metrics retain surface attribution and honor opt-out", 
   recordIosMirrorSharing(1, 3, 10);
   await Sentry.flush();
   assert.equal(JSON.stringify(envelopes), sent);
+});
+
+test("Apple TV mirror metrics carry only the OS family and a bounded stream class", async t => {
+  const envelopes: Envelope[] = [];
+  Sentry.init({
+    dsn: "https://public@example.com/1", defaultIntegrations: false, beforeSendMetric: scrubMetric,
+    transport: () => ({ async send(envelope) { envelopes.push(envelope); return { statusCode: 200 }; }, async flush() { return true; } }),
+  });
+  const previous = process.env.MOBILE_DEV_TELEMETRY;
+  delete process.env.MOBILE_DEV_TELEMETRY;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.MOBILE_DEV_TELEMETRY;
+    else process.env.MOBILE_DEV_TELEMETRY = previous;
+    await Sentry.close();
+  });
+  recordIosMirrorSharing(2, 3, 0, 1);
+  recordIosMirrorStream("tvos", "uhd-10bit");
+  await Sentry.flush();
+  const sent = JSON.stringify(envelopes);
+  for (const fragment of ["ios.mirror.shared.apple_tv_captures", "ios.mirror.stream_configured", '"device_os":{"value":"tvos"', '"stream_class":{"value":"uhd-10bit"']) contains(sent, fragment);
+  for (const fragment of ["udid", "AppleTV", "sessionId"]) contains(sent, fragment, false);
+  process.env.MOBILE_DEV_TELEMETRY = "off";
+  recordIosMirrorStream("ios", "hd-8bit");
+  await Sentry.flush();
+  assert.equal(JSON.stringify(envelopes), sent);
+});
+
+test("Testing Studio remote presses carry the OS family and outcome, never the button, device or app", async t => {
+  const envelopes: Envelope[] = [];
+  Sentry.init({
+    dsn: "https://public@example.com/1", defaultIntegrations: false, beforeSendMetric: scrubMetric,
+    transport: () => ({ async send(envelope) { envelopes.push(envelope); return { statusCode: 200 }; }, async flush() { return true; } }),
+  });
+  const previous = process.env.MOBILE_DEV_TELEMETRY;
+  delete process.env.MOBILE_DEV_TELEMETRY;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.MOBILE_DEV_TELEMETRY;
+    else process.env.MOBILE_DEV_TELEMETRY = previous;
+    await Sentry.close();
+  });
+  recordTestingRemotePress("success", 40);
+  recordTestingRemotePress("failed", 90);
+  recordTestingPressUntilFocused("found", 3);
+  recordTestingPressUntilFocused("exhausted", 12);
+  await Sentry.flush();
+  const sent = JSON.stringify(envelopes);
+  for (const fragment of ["testing.remote.press.samples", "testing.remote.press.duration", "testing.press_until_focused.samples", "testing.press_until_focused.presses", '"os":{"value":"tvos"', '"outcome":{"value":"found"', '"outcome":{"value":"exhausted"', '"outcome":{"value":"failed"', '"surface":{"value":"testing"']) contains(sent, fragment);
+  for (const fragment of ["button", "select", "udid", "bundleId", "accessibilityLabel"]) contains(sent, fragment, false);
+  process.env.MOBILE_DEV_TELEMETRY = "off";
+  recordTestingRemotePress("success", 1);
+  recordTestingPressUntilFocused("found", 1);
+  await Sentry.flush();
+  assert.equal(JSON.stringify(envelopes), sent);
+});
+
+test("a remote press is a frequent tool: it gets a bounded metric and no span of its own", async () => {
+  const { isFrequentTool } = await import("../../shared/src/telemetry.ts");
+  assert.equal(isFrequentTool("mobile_testing_press"), true);
 });
 
 test("agent-device tools continue traces and report failures without native tool payloads", async t => {
@@ -1452,6 +1534,7 @@ test("browser session counts describe plugin resources and honor telemetry opt-o
   recordPanelRuntime("testing", "downloaded", 1200, 7_000_000);
   recordPanelRuntime("panel", "failed", 30, undefined, "network");
   recordBaguetteDiscoveryTime("otool", 2362);
+  recordBaguetteFrameworkRestart("restarted");
   recordResourceSaving("ios", true, "success", 2500);
   recordResourceSaving("android", false, "failed", 100);
   await Sentry.flush();
@@ -1463,6 +1546,8 @@ test("browser session counts describe plugin resources and honor telemetry opt-o
   contains(sent, "panel_runtime.ready");
   contains(sent, "panel_runtime.download_bytes");
   contains(sent, "baguette.runtime.command.duration");
+  contains(sent, "baguette.framework_restart");
+  contains(sent, '"outcome":{"value":"restarted"');
   contains(sent, '"operation":{"value":"otool"');
   contains(sent, '"runtime":{"value":"testing"');
   contains(sent, "resource_saving.apply");
@@ -1475,6 +1560,7 @@ test("browser session counts describe plugin resources and honor telemetry opt-o
   recordBrowserPanelContext("stored", 10);
   recordPanelRuntime("panel", "cached", 5);
   recordBaguetteDiscoveryTime("swift-stdlib-tool", 3442);
+  recordBaguetteFrameworkRestart("failed");
   recordResourceSaving("ios", false, "success", 10);
   await Sentry.flush();
   assert.equal(JSON.stringify(envelopes), sent);

@@ -269,7 +269,7 @@ test("MCP tools expose native entrypoints and complete the simulator workflow", 
   // Cards from a server with the workspace can open recordings there.
   assert.match(recordingResource.contents[0].text as string, /data-view="recording" data-workspace/);
   // A panel beside the chat opens no recordings, so its cards offer no workspace.
-  const besideChat = await createTestPlugin('<html data-view="panel"></html>', { panel: createPanel({ inline: false }) });
+  const besideChat = await createTestPlugin('<html data-view="panel"></html>', { panel: createPanel({ placement: "browser" }) });
   const [besideChatClientTransport, besideChatServerTransport] = InMemoryTransport.createLinkedPair();
   const besideChatClient = new Client({ name: "browser-panel-host", version: "1" });
   t.after(async () => { await besideChatClient.close(); await besideChat.close(); });
@@ -458,6 +458,31 @@ test("Device Hub blockage repairs automatically, limits repeated repairs, and pe
   const wrongSession = await client.callTool({ name: "mobile_stream_input", arguments: { sessionId: "0".repeat(64), messages: [{ type: "button", button: "home" }] } });
   assert.equal(wrongSession.isError, true);
   assert.equal(wrongSession._meta?.inputBlocked, undefined);
+});
+
+test("tvOS stream skips the Device Hub input check and repair", async t => {
+  const fake = await fakeBaguette();
+  fake.setRuntime("tvOS 27.0");
+  let checks = 0;
+  let repairs = 0;
+  const input = {
+    async status() { checks++; return { state: "blocked" as const }; },
+    async repair() { repairs++; return { state: "ready" as const }; },
+  };
+  const plugin = await createTestPlugin("<title>Mobile Dev</title>", { panel: createPanel({ baguette: new Baguette(fake.url), simulatorInput: input }) });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "tvos-input-test", version: "1" });
+  t.after(async () => { await client.close(); await plugin.close(); await fake.close(); });
+  await plugin.server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  const session = await client.callTool({ name: "mobile_stream_session", arguments: { udid: UDID } });
+  assert.equal(session.isError, undefined);
+  assert.deepEqual(session.structuredContent?.inputStatus, { state: "ready" });
+  assert.equal(session.structuredContent?.inputRepairMessage, undefined);
+  assert.equal((await client.readResource({ uri: session._meta?.frameUri as string })).contents[0].mimeType, "image/jpeg");
+  assert.equal(checks, 0);
+  assert.equal(repairs, 0);
 });
 
 test("only a loopback HTTP origin can become a backend target", () => {
