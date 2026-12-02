@@ -36,7 +36,7 @@ if (pinned !== undefined) {
   usePanelRuntime(download.ensure);
 }
 await runStdioServer({
-  panel: createPanel({ inline: false }),
+  panel: createPanel({ placement: "browser" }),
   features: [
     agentDeviceTools(readAgentDeviceCatalog()),
     browserPanel({
