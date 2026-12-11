@@ -1,12 +1,12 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="8f98b393-f9f5-5238-b9cb-ed438c585d46")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="5bab54b7-694c-5c08-993d-810ff97860e1")}catch(e){}}();
 import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 import {
   appIntelQueryInput,
   fileRef,
   generateAppIntelInput,
   screenRef
-} from "./chunk-BJOJB3L4.mjs";
+} from "./chunk-S4MFM4DS.mjs";
 import "./chunk-E4FKOFXD.mjs";
 import {
   DEVICE_APPS_DIAGNOSTIC_META,
@@ -44,14 +44,18 @@ import {
   recordAppIntelOperation,
   recordAppStorageOperation,
   recordBaguetteDiscoveryTime,
+  recordBaguetteFrameworkRestart,
   recordBrowserPanelContext,
   recordBrowserPanelSessions,
   recordIosHitchOperation,
   recordPanelRuntime,
   recordProjectDialog,
   recordResourceSaving,
+  recordSimulatorBoot,
   recordTestingAgentRead,
   recordTestingDeviceSettle,
+  recordTestingPressUntilFocused,
+  recordTestingRemotePress,
   recordTestingSetupOperation,
   recordTraceSiftOperation,
   recordTraceSiftPayload,
@@ -65,7 +69,7 @@ import {
   touchInputSchema,
   udidSchema,
   withDeviceAppsDiagnostic
-} from "./chunk-VE352BDE.mjs";
+} from "./chunk-3H3TACPI.mjs";
 import "./chunk-AV7EIOVC.mjs";
 import {
   ANALYTICS_ENGAGE_URL,
@@ -94,7 +98,7 @@ import {
   resolveTelemetryEnvironment,
   setDiscoveryCommandDiagnostic,
   telemetryHost
-} from "./chunk-FKOO5POE.mjs";
+} from "./chunk-NY5KX2X5.mjs";
 import {
   $ZodObject,
   $ZodType,
@@ -128,7 +132,7 @@ import {
   toJSONSchema,
   union,
   unknown
-} from "./chunk-YQTRFH5T.mjs";
+} from "./chunk-XNFZXEAK.mjs";
 import {
   __commonJS,
   __export,
@@ -9233,15 +9237,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat15, path, options) {
-      if (!stat15.isSymbolicLink() && !stat15.isFile()) {
+    function checkStat(stat16, path, options) {
+      if (!stat16.isSymbolicLink() && !stat16.isFile()) {
         return false;
       }
       return checkPathExt(path, options);
     }
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat15) {
-        cb(er, er ? false : checkStat(stat15, path, options));
+      fs.stat(path, function(er, stat16) {
+        cb(er, er ? false : checkStat(stat16, path, options));
       });
     }
     function sync(path, options) {
@@ -9257,20 +9261,20 @@ var require_mode = __commonJS({
     isexe.sync = sync;
     var fs = __require("fs");
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat15) {
-        cb(er, er ? false : checkStat(stat15, options));
+      fs.stat(path, function(er, stat16) {
+        cb(er, er ? false : checkStat(stat16, options));
       });
     }
     function sync(path, options) {
       return checkStat(fs.statSync(path), options);
     }
-    function checkStat(stat15, options) {
-      return stat15.isFile() && checkMode(stat15, options);
+    function checkStat(stat16, options) {
+      return stat16.isFile() && checkMode(stat16, options);
     }
-    function checkMode(stat15, options) {
-      var mod = stat15.mode;
-      var uid2 = stat15.uid;
-      var gid = stat15.gid;
+    function checkMode(stat16, options) {
+      var mod = stat16.mode;
+      var uid2 = stat16.uid;
+      var gid = stat16.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u2 = parseInt("100", 8);
@@ -36192,6 +36196,7 @@ var identifier = external_exports.uuid();
 var platform = external_exports.literal("ios");
 var kind = external_exports.literal("physical");
 var transportType = text.optional();
+var appleOs = external_exports.literal("tvos").optional();
 var physicalIosDeviceSchema = external_exports.object({
   udid: text,
   coreDeviceId: identifier,
@@ -36203,8 +36208,26 @@ var physicalIosDeviceSchema = external_exports.object({
   platform,
   kind,
   transportType,
-  pairingState: text
+  pairingState: text,
+  /** `tvos` for an Apple TV; absent for an iPhone or iPad. */
+  appleOs
 });
+function physicalAvailability(device2) {
+  if (device2.pairingState !== "paired") return "unpaired";
+  if (device2.state === "connected") return "ready";
+  return device2.appleOs === "tvos" ? "asleep" : "offline";
+}
+var APPLE_TV_PAIRING_STEPS = "On the Apple TV open Settings \u2192 Remotes and Devices \u2192 Remote App and Devices, then in Xcode choose Window \u2192 Devices and Simulators and select it under Discovered to pair and trust this Mac. The Apple TV and this Mac must be on the same network.";
+var APPLE_TV_WAKE_HINT = "Wake the Apple TV with its remote, keep it on the home screen, and make sure it is on the same network as this Mac, then refresh Devices.";
+function physicalUnavailableHint(device2) {
+  const availability = physicalAvailability(device2);
+  if (availability === "ready") return void 0;
+  if (device2.appleOs === "tvos") {
+    if (availability === "unpaired") return `${device2.name} is not paired with this Mac. ${APPLE_TV_PAIRING_STEPS}`;
+    return `${device2.name} is asleep or off the network. ${APPLE_TV_WAKE_HINT}`;
+  }
+  return `${device2.name} is not connected and paired. Reconnect and trust this Mac, then refresh Devices.`;
+}
 
 // packages/core/src/ios-native-capture.ts
 import { createRequire } from "node:module";
@@ -36230,15 +36253,25 @@ async function listNativeIosConnections() {
   return loaded.listDeviceConnections();
 }
 
+// packages/core/src/physical-apple-tv.ts
+var PHYSICAL_APPLE_TV_ENV = "MOBILE_DEV_PHYSICAL_APPLE_TV";
+var PHYSICAL_APPLE_TV_DISABLED = `Physical Apple TV support is disabled. It is unverified; set ${PHYSICAL_APPLE_TV_ENV}=1 to enable it.`;
+function physicalAppleTvEnabled(env = process.env) {
+  return env[PHYSICAL_APPLE_TV_ENV] === "1";
+}
+function assertPhysicalAppleTvEnabled(env = process.env) {
+  if (!physicalAppleTvEnabled(env)) throw new ExpectedOperationError("unsupported_platform", PHYSICAL_APPLE_TV_DISABLED);
+}
+
 // packages/core/src/ios-devices.ts
 var execute = promisify(execFile);
 var text2 = external_exports.string();
 var identifier2 = external_exports.uuid();
 var physical = external_exports.literal("physical");
-var ios = external_exports.literal("iOS");
+var ios = external_exports.enum(["iOS", "tvOS"]);
 var success2 = external_exports.literal("success");
 var number5 = external_exports.number();
-var jsonVersion = number5.min(5, "Physical iOS discovery requires Xcode 27 or later (devicectl JSON version 5 or later).");
+var olderXcode = "Physical iOS discovery requires Xcode 27 or later. The selected Xcode's devicectl is older; iOS simulators still work.";
 var hardware = external_exports.object({ udid: text2, marketingName: text2, productType: text2, reality: physical, platform: ios });
 var state = external_exports.object({ name: text2 });
 var osVersionNumber = external_exports.object({ stringValue: text2 });
@@ -36248,9 +36281,14 @@ var connection = external_exports.object({ state: text2, transportType: transpor
 var properties = external_exports.object({ hardware, state, software, connection });
 var device = external_exports.object({ identifier: identifier2, properties });
 var devices = external_exports.array(device);
-var info = external_exports.object({ jsonVersion, outcome: success2 });
+var info = external_exports.object({ jsonVersion: number5, outcome: success2 });
 var result = external_exports.object({ devices });
 var response = external_exports.object({ info, result });
+var versioned = external_exports.object({ info: external_exports.object({ jsonVersion: number5 }) });
+function rejectsDiscoveryOptions(error51) {
+  if (error51 === null || typeof error51 !== "object" || !("stderr" in error51) || typeof error51.stderr !== "string") return false;
+  return /^Error: Unknown option '--/m.test(error51.stderr);
+}
 function normalizedUdid(udid) {
   const compact = udid.replaceAll("-", "");
   return compact.toLowerCase();
@@ -36258,6 +36296,8 @@ function normalizedUdid(udid) {
 async function listIosDevices(signal, run5 = process.platform === "win32" ? void 0 : execute, listConnections = listNativeIosConnections) {
   signal?.throwIfAborted();
   if (!run5) return [];
+  const appleTv = physicalAppleTvEnabled();
+  const platforms = appleTv ? "(properties.hardware.platform = 'iOS' OR properties.hardware.platform = 'tvOS')" : "properties.hardware.platform = 'iOS'";
   const args = [
     "devicectl",
     "list",
@@ -36267,11 +36307,17 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
     "10",
     "--omit-deprecated-fields-in-json",
     "--filter",
-    "properties.hardware.reality = 'physical' AND properties.hardware.platform = 'iOS'",
+    `properties.hardware.reality = 'physical' AND ${platforms}`,
     "--json-output",
     "-"
   ];
-  const output = await run5("/usr/bin/xcrun", args, { encoding: "utf8", timeout: 15e3, maxBuffer: 4 * 1024 * 1024, signal });
+  let output;
+  try {
+    output = await run5("/usr/bin/xcrun", args, { encoding: "utf8", timeout: 15e3, maxBuffer: 4 * 1024 * 1024, signal });
+  } catch (error51) {
+    if (rejectsDiscoveryOptions(error51)) throw new ExpectedOperationError("unsupported_platform", olderXcode);
+    throw error51;
+  }
   signal?.throwIfAborted();
   let payload;
   try {
@@ -36279,12 +36325,14 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
   } catch {
     throw new SyntaxError("devicectl returned invalid device discovery JSON.");
   }
+  const version4 = versioned.safeParse(payload);
+  if (version4.success && version4.data.info.jsonVersion < 5) throw new ExpectedOperationError("unsupported_platform", olderXcode);
   const parsed = response.safeParse(payload);
   if (parsed.success === false) {
     const detail = external_exports.prettifyError(parsed.error);
     throw new Error(`devicectl returned unsupported device discovery JSON. ${detail}`);
   }
-  const knownDevices = parsed.data.result.devices;
+  const knownDevices = parsed.data.result.devices.filter(({ properties: properties2 }) => appleTv || properties2.hardware.platform !== "tvOS");
   if (knownDevices.length === 0) return [];
   const connections = await listConnections();
   signal?.throwIfAborted();
@@ -36295,8 +36343,10 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
   }
   return knownDevices.map(({ identifier: identifier3, properties: properties2 }) => {
     const udid = normalizedUdid(properties2.hardware.udid);
-    const transport = transports.get(udid);
+    const tvos = properties2.hardware.platform === "tvOS";
+    const transport = tvos ? void 0 : transports.get(udid);
     const { connection: connection2 } = properties2;
+    const paired = connection2.pairingState === "paired";
     const disconnectedState = connection2.state === "connected" ? "disconnected" : connection2.state;
     return {
       udid: properties2.hardware.udid,
@@ -36304,9 +36354,12 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
       name: properties2.state.name,
       model: properties2.hardware.marketingName,
       productType: properties2.hardware.productType,
-      state: transport ? "connected" : disconnectedState,
-      runtime: `iOS ${properties2.software.osVersionNumber.stringValue}`,
+      // An Apple TV has no usbmuxd entry to fall back on, so CoreDevice's own state is the answer; a paired one
+      // that is not connected has slept or left the network, which is not "offline" like a phone.
+      state: tvos ? connection2.state === "connected" ? "connected" : paired ? "asleep" : connection2.state : transport ? "connected" : disconnectedState,
+      runtime: `${tvos ? "tvOS" : "iOS"} ${properties2.software.osVersionNumber.stringValue}`,
       platform: "ios",
+      ...tvos ? { appleOs: "tvos" } : {},
       kind: "physical",
       transportType: transport ?? connection2.transportType,
       pairingState: connection2.pairingState
@@ -36315,12 +36368,13 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
 }
 function registerIosDeviceTools(server, discover = listIosDevices) {
   const physicalDevices = external_exports.array(physicalIosDeviceSchema);
+  const unavailable2 = text2.optional();
   const failures = new FailureEpisodes();
   server.registerTool("mobile_list_ios_devices", {
     title: "List physical iOS devices",
-    description: "Discover physical iPhones and iPads with Xcode 27 and macOS USB or Wi-Fi device discovery. Returns the hardware UDID, CoreDevice ID, transport, connection and pairing state. Includes remembered disconnected or unavailable devices. This does not open a developer tunnel or a screen stream.",
+    description: "Discover physical iPhones, iPads and Apple TVs with Xcode 27 and macOS USB or Wi-Fi device discovery. Returns the hardware UDID, appleOs (tvos for an Apple TV, which pairs over the network only), CoreDevice ID, transport, connection and pairing state. Includes remembered disconnected or unavailable devices. With an older Xcode or an unsupported Mac, returns no devices and the reason in unavailable. This does not open a developer tunnel or a screen stream.",
     inputSchema: {},
-    outputSchema: { physicalDevices },
+    outputSchema: { physicalDevices, unavailable: unavailable2 },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async () => {
     try {
@@ -36329,6 +36383,11 @@ function registerIosDeviceTools(server, discover = listIosDevices) {
       failures.recover("physical_ios");
       return { content: [{ type: "text", text: text8 }], structuredContent: { physicalDevices: physicalDevices2 } };
     } catch (error51) {
+      if (expectedOutcome(error51) === "unsupported_platform") {
+        captureServerError(error51, "ios.devices.discovery");
+        const unavailable3 = errorMessage(error51);
+        return { content: [{ type: "text", text: unavailable3 }], structuredContent: { physicalDevices: [], unavailable: unavailable3 } };
+      }
       const category = errorCategory(error51);
       const report = failures.shouldReport("physical_ios", category);
       captureServerError(error51, "ios.devices.discovery", { report });
@@ -39851,8 +39910,8 @@ async function loadVendoredAgentDevice() {
 }
 async function createAppFlowHost(options = {}) {
   const [{ createAppFlowService }, { createManualRecordingService }] = await Promise.all([
-    import("./app-flow-C2GRUMNC.mjs"),
-    import("./manual-VATEJAXU.mjs")
+    import("./app-flow-BXQTXC7E.mjs"),
+    import("./manual-TPSDQ7JD.mjs")
   ]);
   const listeners = /* @__PURE__ */ new Set();
   const runs = /* @__PURE__ */ new Map();
@@ -40763,6 +40822,31 @@ import { homedir as homedir4, tmpdir as tmpdir2 } from "node:os";
 import { lstat as lstat2, mkdir as mkdir5, readFile as readFile10, readdir as readdir5, rename as rename4, stat as stat8, unlink as unlink3, writeFile as writeFile7 } from "node:fs/promises";
 import { basename as basename4, dirname as dirname8, isAbsolute as isAbsolute8, join as join16, relative as relative4, resolve as resolve4 } from "node:path";
 
+// packages/shared/src/apple-os.ts
+function isTvOSRuntime(runtime) {
+  return runtime?.startsWith("tvOS ") === true;
+}
+function appleOsOfRuntime(runtime) {
+  return isTvOSRuntime(runtime) ? "tvos" : "ios";
+}
+function appleOsOfPlatformName(name) {
+  if (name === "appletvsimulator" || name === "appletvos") return "tvos";
+  if (name === "iphonesimulator" || name === "iphoneos") return "ios";
+  return void 0;
+}
+function xcodeSdkSuffixes(os) {
+  return [os === "tvos" ? "-appletvos" : "-iphoneos"];
+}
+function nativeSourceTargetsTvOS(source, file3) {
+  return file3 === "podfile" ? /^\s*platform\s+:tvos\b/m.test(source) : /\bSDKROOT\s*=\s*"?appletvos"?\s*;/.test(source);
+}
+function appKeyOf(target2) {
+  return target2.platform === "ios" && target2.appleOs === "tvos" ? "tvos" : target2.platform;
+}
+function platformOfAppKey(key) {
+  return key === "android" ? "android" : "ios";
+}
+
 // packages/core/src/e2e-runtime.ts
 import { existsSync as existsSync3 } from "node:fs";
 import { readFile as readFile8 } from "node:fs/promises";
@@ -40911,7 +40995,7 @@ async function discoverTestingTargets(projectPath4, foreground) {
   const targets = expoTargets(await staticExpoConfig(projectPath4));
   if (targets.length) return { targets, source: "static-expo" };
   if (foreground?.bundleId) return {
-    targets: [{ name: foreground.platform, platform: foreground.platform, bundleId: foreground.bundleId }],
+    targets: [{ name: foreground.appleOs === "tvos" ? "tvos" : foreground.platform, platform: foreground.platform, ...foreground.appleOs === "tvos" ? { appleOs: "tvos" } : {}, bundleId: foreground.bundleId }],
     source: "foreground",
     warning: "No static Expo app identifier was found; using the foreground app. You can edit it before setup."
   };
@@ -40976,8 +41060,38 @@ async function findConfig(projectPath4) {
   }
   return void 0;
 }
+function targetAppleOs(name, entry2) {
+  const declared = entry2.match(/appleOs\s*:\s*["'`](ios|tvos)["'`]/)?.[1];
+  if (declared) return declared;
+  return /(^|[^a-z])(apple-?)?tv(os)?($|[^a-z])/i.test(name) ? "tvos" : void 0;
+}
+async function detectAppleOs(projectPath4) {
+  const found = /* @__PURE__ */ new Set();
+  const roots = [projectPath4, join16(projectPath4, "ios"), join16(projectPath4, "tvos")];
+  for (const root of roots) {
+    const podfile = await readFile10(join16(root, "Podfile"), "utf-8").catch(() => void 0);
+    if (podfile !== void 0) found.add(nativeSourceTargetsTvOS(podfile, "podfile") ? "tvos" : "ios");
+    for (const entry2 of await readdir5(root).catch(() => [])) {
+      if (!entry2.endsWith(".xcodeproj")) continue;
+      const project = await readFile10(join16(root, entry2, "project.pbxproj"), "utf-8").catch(() => void 0);
+      if (project === void 0) continue;
+      if (nativeSourceTargetsTvOS(project, "pbxproj")) found.add("tvos");
+      if (/\bSDKROOT\s*=\s*"?iphoneos"?\s*;/.test(project)) found.add("ios");
+    }
+  }
+  return [...found];
+}
+function withProjectAppleOs(targets, projectOs) {
+  if (projectOs.length !== 1 || projectOs[0] !== "tvos") return targets;
+  return targets.map((target2) => target2.platform === "ios" && !target2.appleOs ? { ...target2, appleOs: "tvos" } : target2);
+}
 function parseTargets(source) {
   const targets = [];
+  const engines = /* @__PURE__ */ new Map();
+  for (const declaration of source.matchAll(/\bconst\s+(\w+)\s*=\s*mobile\(\s*\{([^}]*)\}/g)) {
+    const declared = declaration[2].match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
+    if (declared) engines.set(declaration[1], declared);
+  }
   const block = source.match(/targets\s*:\s*\[([\s\S]*?)\n\s*\]/);
   const body = block?.[1];
   if (!body) return targets;
@@ -40986,9 +41100,11 @@ function parseTargets(source) {
     const start = match.index ?? 0;
     const end = index + 1 < names.length ? names[index + 1].index ?? body.length : body.length;
     const entry2 = body.slice(start, end);
-    const platform5 = entry2.match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
+    const engine = entry2.match(/engine\s*:\s*(\w+)\s*[,}\n]/)?.[1];
+    const platform5 = entry2.match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1] ?? (engine ? engines.get(engine) : void 0);
     const bundleId3 = entry2.match(/bundleId\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
-    targets.push({ name: match[1], ...platform5 ? { platform: platform5 } : {}, ...bundleId3 ? { bundleId: bundleId3 } : {} });
+    const appleOs2 = platform5 === "ios" ? targetAppleOs(match[1], entry2) : void 0;
+    targets.push({ name: match[1], ...platform5 ? { platform: platform5 } : {}, ...appleOs2 ? { appleOs: appleOs2 } : {}, ...bundleId3 ? { bundleId: bundleId3 } : {} });
   }
   return targets;
 }
@@ -41000,13 +41116,15 @@ async function inspectProject(projectPath4, foreground) {
   const configPath = await findConfig(path);
   const source = configPath ? await readFile10(configPath, "utf-8").catch(() => "") : "";
   const configuredTargets = parseTargets(source);
-  const compatibleTargets = configuredTargets.filter((target2) => (target2.platform === "ios" || target2.platform === "android") && target2.bundleId);
+  const appleOs2 = await detectAppleOs(path);
+  const compatibleTargets = withProjectAppleOs(configuredTargets, appleOs2).filter((target2) => (target2.platform === "ios" || target2.platform === "android") && target2.bundleId);
   const projectRuntime = configPath && compatibleTargets.length ? await projectRuntimeDescriptor(path) : void 0;
   if (projectRuntime) return {
     path,
     name: basename4(path) || path,
     configPath,
     targets: compatibleTargets,
+    appleOs: appleOs2,
     runtimeMode: "project",
     runtime: projectRuntime,
     setupState: "configured",
@@ -41018,7 +41136,8 @@ async function inspectProject(projectPath4, foreground) {
     path,
     name: basename4(path) || path,
     configPath: configPath ?? "",
-    targets: discovered.targets,
+    targets: withProjectAppleOs(discovered.targets, appleOs2),
+    appleOs: appleOs2,
     runtimeMode: "bundled",
     runtime: await bundledRuntimeDescriptor(reason),
     setupState: "available",
@@ -41183,17 +41302,20 @@ async function writeTestFile(projectPath4, relativePath, contents, overwrite = f
   storedTestsRevision += 1;
   return { path: target2, written: true, existed };
 }
+var APP_KEYS = ["ios", "tvos", "android"];
 var TARGETS_FILE = "targets.json";
 var validAppId = (value) => typeof value === "string" && value.length > 0 && value.length <= 512;
 function validTarget(value) {
   const entry2 = value;
   if (!(entry2?.platform === "ios" || entry2?.platform === "android") || !validAppId(entry2.bundleId)) return void 0;
+  const appleOs2 = entry2.platform === "ios" && entry2.appleOs === "tvos" ? "tvos" : void 0;
+  const own2 = appKeyOf({ platform: entry2.platform, appleOs: appleOs2 });
   const apps = {};
-  for (const platform5 of ["ios", "android"]) {
-    const id2 = entry2.apps?.[platform5];
-    if (platform5 !== entry2.platform && validAppId(id2)) apps[platform5] = id2;
+  for (const key of APP_KEYS) {
+    const id2 = entry2.apps?.[key];
+    if (key !== own2 && validAppId(id2)) apps[key] = id2;
   }
-  return { platform: entry2.platform, bundleId: entry2.bundleId, ...Object.keys(apps).length > 0 ? { apps } : {} };
+  return { platform: entry2.platform, ...appleOs2 ? { appleOs: appleOs2 } : {}, bundleId: entry2.bundleId, ...Object.keys(apps).length > 0 ? { apps } : {} };
 }
 async function readTargets(root) {
   const saved = await readJson3(join16(root, TARGETS_FILE));
@@ -41222,15 +41344,15 @@ async function writeTestTarget(projectPath4, relativePath, target2, mode = "repl
   if (project.runtimeMode !== "bundled") return false;
   const file3 = await resolveTestPath(root, relativePath);
   if (!await isFile(file3)) throw new ExpectedOperationError("invalid_input", "Save the test before pinning an app to it.");
-  const checked = validTarget({ platform: target2.platform, bundleId: target2.bundleId });
+  const checked = validTarget({ platform: target2.platform, appleOs: target2.appleOs, bundleId: target2.bundleId });
   if (!checked) throw new ExpectedOperationError("invalid_input", "Choose an iOS or Android app identifier.");
   await changeTargets(root, (targets) => {
     const current = targets[relativePath];
-    if (mode === "add" && current && current.platform !== checked.platform) {
-      targets[relativePath] = { ...current, apps: { ...current.apps, [checked.platform]: checked.bundleId } };
+    if (mode === "add" && current && appKeyOf(current) !== appKeyOf(checked)) {
+      targets[relativePath] = { ...current, apps: { ...current.apps, [appKeyOf(checked)]: checked.bundleId } };
       return;
     }
-    const kept = current?.platform === checked.platform ? current.apps : void 0;
+    const kept = current && appKeyOf(current) === appKeyOf(checked) ? current.apps : void 0;
     targets[relativePath] = { ...checked, ...kept ? { apps: kept } : {} };
   });
   storedTestsRevision += 1;
@@ -41501,6 +41623,8 @@ function screenComponents(tree, scale = 1) {
 }
 
 // packages/shared/src/test-recording.ts
+var REMOTE_BUTTONS = ["up", "down", "left", "right", "select", "menu", "home"];
+var DEFAULT_MAX_FOCUS_PRESSES = 10;
 function swipeDirection(value) {
   return value === "down" || value === "left" || value === "right" ? value : "up";
 }
@@ -41525,6 +41649,9 @@ function isAgentStepKind(kind3) {
 }
 function isAgentStep(step) {
   return isAgentStepKind(step.kind);
+}
+function isRemoteStep(step) {
+  return step.kind === "press";
 }
 var QUERYABLE_ROLES = /* @__PURE__ */ new Set([
   "button",
@@ -41721,6 +41848,10 @@ function anchorSelector(components, point2, screen) {
   }
   return void 0;
 }
+function selectorIsFocused(components, selector) {
+  if (selector.kind === "point") return false;
+  return selectorMatches(components, selector).some((item) => item.focused === true);
+}
 var quote = (value) => JSON.stringify(value);
 var BARE_KEY = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 var JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
@@ -41762,6 +41893,7 @@ function stepExpression(step) {
     const vision = step.vision === "only" ? quote("only") : step.vision === true ? "true" : void 0;
     return vision ? `agent.${call}(${quote(step.instruction)}, { vision: ${vision} })` : `agent.${call}(${quote(step.instruction)})`;
   }
+  if (step.kind === "press") return `press(device, ${quote(step.button)}${step.durationMs === void 0 ? "" : `, ${step.durationMs}`})`;
   const locator3 = selectorSource(step.selector);
   const timeout = step.timeoutMs === void 0 ? "" : `{ timeout: ${step.timeoutMs} }`;
   switch (step.kind) {
@@ -41795,6 +41927,10 @@ function stepExpression(step) {
       return `expect(${locator3}).toBeDisabled(${timeout})`;
     case "assertSelected":
       return `expect(${locator3}).toBeSelected(${timeout})`;
+    case "assertFocused":
+      return `expect(${locator3}).toBeFocused(${timeout})`;
+    case "pressUntilFocused":
+      return `pressUntilFocused(device, ${locator3}, ${quote(step.direction ?? "down")}${step.maxPresses === void 0 ? "" : `, ${step.maxPresses}`})`;
     // The one command with two forms. A point names no element, so there is nothing to scope the
     // gesture to and the viewport is swiped; a selector scopes it to the element it names, which
     // is the difference between flicking the screen and flicking one carousel on it. `momentum`
@@ -41818,6 +41954,9 @@ var STEP_VERB = {
   assertDisabled: "Expect disabled",
   assertSelected: "Expect selected",
   swipe: "Swipe",
+  assertFocused: "Expect focused",
+  pressUntilFocused: "Press until focused",
+  press: "Press",
   // An agent step reads as what the agent was told, so the verb says who is acting and the
   // instruction says the rest.
   agentAct: "Agent",
@@ -41827,10 +41966,14 @@ var STEP_VERB = {
 function stepNeedsValue(kind3) {
   return kind3 === "fill" || kind3 === "assertText" || kind3 === "assertContainsText" || kind3 === "assertValue";
 }
+function pressLabel(button, durationMs) {
+  return durationMs === void 0 ? `Press ${button}` : `Long press ${button} (${durationMs} ms)`;
+}
 function agentStepLabel(kind3, instruction2) {
   return `${STEP_VERB[kind3]} ${JSON.stringify(instruction2)}`;
 }
 function stepLabel(kind3, selector, value) {
+  if (kind3 === "pressUntilFocused") return `Press ${value ?? "down"} until ${stepLabel("tap", selector).replace(/^Tap /, "")} is focused`;
   if (kind3 === "swipe") {
     const way = `Swipe ${value ?? "up"}`;
     return selector.kind === "point" ? `${way} (viewport)` : `${way} on ${stepLabel("tap", selector).replace(/^Tap /, "")}`;
@@ -41869,14 +42012,34 @@ function stepEffect(kind3) {
     // A swipe moves the screen under the rest of the flow, so it is taken as well as recorded.
     case "swipe":
       return "swipe";
+    // Moving focus changes what is on screen, so it is taken as well as recorded: by pressing and re-reading.
+    case "pressUntilFocused":
+      return "focus";
     // `longPress` has no equivalent in the panel's input path, so the step is recorded and the app
     // stays where it is — the same as every assertion, which reads the screen and changes nothing.
     default:
       return "none";
   }
 }
+function usesRemote(steps) {
+  return steps.some((step) => step.kind === "press" || step.kind === "pressUntilFocused");
+}
+var REMOTE_HELPER_LINES = [
+  `// e2e has no TV platform: the remote is the unstable tvRemote call, wrapped once here.`,
+  `const press = (device: any, button: string, durationMs?: number) =>`,
+  `  device.unstable_raw.client.command.tvRemote({ ...device.unstable_raw.selection, button, ...(durationMs === undefined ? {} : { durationMs }) });`,
+  `const pressUntilFocused = async (device: any, target: any, button: string, maxPresses = ${DEFAULT_MAX_FOCUS_PRESSES}) => {`,
+  `  for (let presses = 0; ; presses += 1) {`,
+  `    try { return await expect(target).toBeFocused({ timeout: 500 }); }`,
+  `    catch (error) { if (presses >= maxPresses) throw error; }`,
+  `    await press(device, button);`,
+  `  }`,
+  `};`,
+  ``
+].map((text8) => ({ text: text8 }));
 function stepSource(step) {
   if (isAgentStep(step)) return [{ text: `  await ${stepExpression(step)};`, call: true }];
+  if (isRemoteStep(step)) return [{ text: `  await ${stepExpression(step)};` }];
   const lines = [];
   if (step.selector.kind === "nth") {
     lines.push({ text: `  // ${step.selector.matches} elements match this selector; this is the one that was recorded. A testID would pin it by name.` });
@@ -41897,17 +42060,19 @@ function stepSource(step) {
     lines.push({ text: `  // Skipped a step on a point with no element.` });
     return lines;
   }
-  lines.push({ text: `  await ${stepExpression(step)};`, call: true });
+  lines.push({ text: `  await ${stepExpression(step)};`, call: true, ...step.kind === "pressUntilFocused" ? { loop: true } : {} });
   return lines;
 }
 function emitE2eTestLines(steps, options) {
   const agentic = steps.some(isAgentStep);
+  const remote = options.remote ?? usesRemote(steps);
   const lines = [
     { text: `import { test } from "@e2e-dev/mobile";` },
     { text: `import { expect } from "e2e";` },
     { text: `` },
+    ...remote ? REMOTE_HELPER_LINES : [],
     { text: agentic ? `// Recorded from the Testing Studio panel. Pinned locators where an element was named, and agent steps where it was described.` : `// Recorded from the Testing Studio panel. Every step is a pinned locator, driven by no agent.` },
-    { text: `test(${quote(options.title)}, async ({ ${agentic ? "agent, app, screen" : "app, screen"} }) => {` },
+    { text: `test(${quote(options.title)}, async ({ ${[agentic ? "agent" : "", "app", "screen", remote ? "device" : ""].filter(Boolean).join(", ")} }) => {` },
     // The runner reports `app.open` as a step like any other, so it counts as a call.
     { text: `  await app.open();`, call: true },
     { text: `` }
@@ -41929,7 +42094,8 @@ function emitE2eTestLines(steps, options) {
   return {
     source: lines.map((line) => line.text).join("\n"),
     spans,
-    calls: lines.flatMap((line, index) => line.call ? [index + 1] : [])
+    calls: lines.flatMap((line, index) => line.call ? [index + 1] : []),
+    loops: lines.flatMap((line, index) => line.loop ? [index + 1] : [])
   };
 }
 function emitE2eTest(steps, options) {
@@ -42013,7 +42179,10 @@ var pinnedStepKindSchema = external_exports.enum([
   "assertEnabled",
   "assertDisabled",
   "assertSelected",
-  "swipe"
+  "swipe",
+  // Apple TV: focus is asserted and walked to with the remote, not tapped.
+  "assertFocused",
+  "pressUntilFocused"
 ]);
 var visionSchema = external_exports.union([external_exports.boolean(), external_exports.literal("only")]);
 var instruction = external_exports.string().max(4096);
@@ -42027,9 +42196,19 @@ var recordedStepSchema = external_exports.union([
     selector: recordedSelectorSchema,
     value: external_exports.string().max(4096).optional(),
     direction: external_exports.enum(["up", "down", "left", "right"]).optional(),
+    /** A `pressUntilFocused` gives up after this many presses. */
+    maxPresses: external_exports.number().int().min(1).max(1e3).optional(),
     ambiguous: external_exports.boolean().optional(),
     anchor: recordedSelectorSchema.optional(),
     target: stepTargetSchema.optional()
+  }).strict(),
+  // One Apple TV remote press; `durationMs` makes it a long press.
+  external_exports.object({
+    id: stepId,
+    label: stepLabel2,
+    kind: external_exports.literal("press"),
+    button: external_exports.enum(["up", "down", "left", "right", "select", "menu", "home"]),
+    durationMs: external_exports.number().int().min(1).max(1e4).optional()
   }).strict(),
   external_exports.object({
     id: stepId,
@@ -42198,15 +42377,19 @@ function isHardwareUdid(deviceId3) {
 }
 var RUNNER = /AgentDeviceRunner/;
 var BOUND_MS = 1e4;
+var TV_BOUND_MS = 25e3;
+var TV_TIMEOUT_S = 20;
 var POLL_MS = 500;
 var GRACE_MS = 750;
-async function settlePhysicalIos(deviceId3, run5 = execute9, sleep = (ms) => new Promise((resolve8) => setTimeout(resolve8, ms)), now = Date.now) {
+async function settlePhysicalIos(deviceId3, run5 = execute9, sleep = (ms) => new Promise((resolve8) => setTimeout(resolve8, ms)), now = Date.now, appleOs2 = "ios") {
   const startedAt = now();
-  const args = ["devicectl", "device", "info", "processes", "--device", deviceId3, "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"];
+  const tvos = appleOs2 === "tvos";
+  const bound = tvos ? TV_BOUND_MS : BOUND_MS;
+  const args = ["devicectl", "device", "info", "processes", "--device", deviceId3, "--quiet", "--timeout", String(tvos ? TV_TIMEOUT_S : 10), "--omit-deprecated-fields-in-json", "--json-output", "-"];
   while (true) {
     let running;
     try {
-      const { stdout } = await run5("/usr/bin/xcrun", args, { timeout: 15e3, maxBuffer: 4 * 1024 * 1024 });
+      const { stdout } = await run5("/usr/bin/xcrun", args, { timeout: tvos ? 3e4 : 15e3, maxBuffer: 4 * 1024 * 1024 });
       const parsed = JSON.parse(stdout);
       running = (parsed.result?.runningProcesses ?? []).some((entry2) => typeof entry2.executable === "string" && RUNNER.test(entry2.executable));
     } catch {
@@ -42218,7 +42401,7 @@ async function settlePhysicalIos(deviceId3, run5 = execute9, sleep = (ms) => new
       recordTestingDeviceSettle("settled", now() - startedAt);
       return;
     }
-    if (now() - startedAt >= BOUND_MS) {
+    if (now() - startedAt >= bound) {
       recordTestingDeviceSettle("timeout", now() - startedAt);
       return;
     }
@@ -42292,7 +42475,9 @@ function toComponent(entry2, depth) {
     // What `toBeDisabled` and `toBeSelected` read, so an agent reading the screen can tell a
     // selected tab from the rest without a second call.
     ...entry2.node.states?.["disabled"] === true ? { disabled: true } : {},
-    ...entry2.node.states?.["selected"] === true ? { selected: true } : {}
+    ...entry2.node.states?.["selected"] === true ? { selected: true } : {},
+    // What `toBeFocused` reads. Only an Apple TV moves focus with a remote, but the state is the runner's own.
+    ...entry2.node.states?.["focused"] === true ? { focused: true } : {}
   };
 }
 function depthOf(entry2) {
@@ -42347,7 +42532,7 @@ var TestingDevices = class {
   settle;
   /** The device the attached session holds, kept so its release knows whether to settle. */
   attachedDevice;
-  constructor(load = loadVendoredAgentDevice, settle2 = settlePhysicalIos) {
+  constructor(load = loadVendoredAgentDevice, settle2 = (deviceId3, appleOs2) => settlePhysicalIos(deviceId3, void 0, void 0, void 0, appleOs2)) {
     this.load = load;
     this.settle = settle2;
   }
@@ -42384,7 +42569,7 @@ var TestingDevices = class {
       timeoutMs: 12e4
     });
     this.attached = this.key(target2);
-    this.attachedDevice = { deviceId: target2.deviceId, platform: target2.platform };
+    this.attachedDevice = { deviceId: target2.deviceId, platform: target2.platform, ...target2.appleOs ? { appleOs: target2.appleOs } : {} };
   }
   /** The runner's own snapshot call, with the runner's own options: a different tree is a different test. */
   snapshot(client, target2) {
@@ -42486,6 +42671,10 @@ var TestingDevices = class {
       case "scroll":
         await client.interactions.scroll({ ...base2, direction: action2.direction });
         return;
+      // On the recorder's own session, which is why the mirror's remote session is closed while recording.
+      case "press":
+        await client.command.tvRemote({ ...this.selector(target2), session: SESSION, button: action2.button, ...action2.durationMs === void 0 ? {} : { durationMs: action2.durationMs } });
+        return;
     }
   }
   /**
@@ -42525,9 +42714,29 @@ var TestingDevices = class {
     } catch (error51) {
       captureServerError(error51, "testing.release");
     }
-    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId).catch(() => void 0);
+    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId, held.appleOs).catch(() => void 0);
   }
 };
+
+// packages/core/src/device-session-errors.ts
+var IN_USE = /Device is already in use by session "([^"]+)"/;
+var NEWER_DAEMON = /Daemon \(pid (\d+), v([\w.\-]+)\) is newer than this client \(v([\w.\-]+)\)/;
+function blockingSession(text8) {
+  const session = IN_USE.exec(text8)?.[1];
+  if (session) return { kind: "session", session };
+  const daemon = NEWER_DAEMON.exec(text8);
+  return daemon ? { kind: "daemon", pid: Number(daemon[1]), daemon: daemon[2], client: daemon[3] } : void 0;
+}
+function explainBlockingSession(blocking) {
+  if (blocking.kind === "daemon")
+    return `A newer agent-device daemon (pid ${blocking.pid}, v${blocking.daemon}) is running and this runner (v${blocking.client}) will not replace it, so it cannot reach the simulator. Quit the tool that started it, or stop that process, then run again.`;
+  const own2 = /^mobile-dev-(?:recorder|tv-|lane-)/.test(blocking.session);
+  return own2 ? `The simulator is still held by Mobile Dev's own session "${blocking.session}" (the recorder or the mirror's remote). Stop recording, wait a moment and run again.` : `The simulator is held by another agent-device session, "${blocking.session}", which is not Mobile Dev's. Close it (the tool or terminal that opened it), or run \`agent-device close --session ${blocking.session}\`, then run again. Only one session can hold a simulator at a time.`;
+}
+function rewriteBlockingSession(text8) {
+  const blocking = blockingSession(text8);
+  return blocking ? explainBlockingSession(blocking) : text8;
+}
 
 // packages/core/src/coredevice-errors.ts
 var GENERIC_HINT = /(?:Hint:\s*)?Ensure the iOS device is unlocked, trusted, and available in Xcode > Devices, then retry\.?/i;
@@ -42783,8 +42992,11 @@ ${result4.steps.map((step) => step.error ?? "").join("\n")}`) === "10004";
 }
 function explainLaunchFailure(result4, appId) {
   if (result4.status === "passed") return result4;
-  const rewrite = (text8) => text8 === void 0 ? void 0 : rewriteCoreDeviceHint(text8, appId);
-  const error51 = rewrite(result4.error);
+  const rewrite = (text8) => text8 === void 0 ? void 0 : rewriteBlockingSession(rewriteCoreDeviceHint(text8, appId));
+  const error51 = rewrite(result4.error) ?? (result4.steps.length === 0 && result4.output ? (() => {
+    const blocking = blockingSession(result4.output);
+    return blocking ? explainBlockingSession(blocking) : void 0;
+  })() : void 0);
   return { ...result4, ...error51 === void 0 ? {} : { error: error51 }, steps: result4.steps.map((step) => step.error === void 0 ? step : { ...step, error: rewrite(step.error) }) };
 }
 async function dispatchRun(request, deps) {
@@ -43015,15 +43227,38 @@ function bundledTargetName(target2) {
   if (!target2.device) return target2.platform;
   return `${target2.platform}-${target2.device.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64)}`;
 }
-function bundledConfigSource(target2, model) {
+var TV_REMOTE_TOOL = [
+  "const tvRemote = defineTool({",
+  "  description: 'Press an Apple TV remote button (up/down/left/right move focus, select activates the focused item, menu goes back, home).',",
+  "  inputSchema: z.object({ button: z.enum(['up', 'down', 'left', 'right', 'select', 'menu', 'home']) }),",
+  "  execute: async ({ button }: { button: string }) => {",
+  "    const session = unstable_deviceSession(tv);",
+  "    await (session.client.command as any).tvRemote({ ...session.selection, button });",
+  "    const snapshot: any = await (session.client as any).capture.snapshot({ ...session.selection });",
+  "    const focused = (snapshot.nodes ?? []).filter((node: any) => JSON.stringify(node).includes('focused')).map((node: any) => node.label ?? node.name).filter(Boolean);",
+  "    return `Pressed ${button}. Focused item(s) now: ${focused.join(', ') || 'unknown'}.`;",
+  "  },",
+  "} as any, { mutates: true, platforms: ['ios'] } as any);"
+];
+function bundledConfigSource(target2, model, options = {}) {
   const selected = bundledModelSource(model);
+  const remote = target2.appleOs === "tvos" && selected !== void 0 && options.agentSteps === true;
+  const engine = `mobile({ platform: ${quoted(target2.platform)}${target2.device ? `, device: ${devicePinSource(target2.device)}` : ""} })`;
   return [
     "import { mobile } from '@e2e-dev/mobile';",
+    ...remote ? ["import { unstable_deviceSession } from '@e2e-dev/mobile/tools';", "import { defineTool } from 'e2e/agent';", "import { z } from 'zod';"] : [],
     ...selected?.imports ?? [],
     "",
+    ...remote ? [`const tv = ${engine};`, ...TV_REMOTE_TOOL, ""] : [],
     "export default {",
-    ...selected ? ["  agents: { default: {", `    model: ${selected.field},`, "    system: 'You are a thorough QA agent. Verify every outcome.',", "  } },"] : [],
-    `  targets: [{ name: ${quoted(bundledTargetName(target2))}, engine: mobile({ platform: ${quoted(target2.platform)}${target2.device ? `, device: ${devicePinSource(target2.device)}` : ""} }), app: { bundleId: ${quoted(target2.bundleId)} } }],`,
+    ...selected ? [
+      "  agents: { default: {",
+      `    model: ${selected.field},`,
+      `    system: ${quoted(remote ? "You are a thorough QA agent testing a tvOS app. Verify every outcome." : "You are a thorough QA agent. Verify every outcome.")},`,
+      ...remote ? ["    context: 'This is an Apple TV app. The UI is focus-based: tapping is not available. Navigate only with the tv_remote tool (up/down/left/right move focus, select activates, menu goes back). The focused item is exposed as [focused] in the screen tree.',", "    tools: { tv_remote: tvRemote },"] : [],
+      "  } },"
+    ] : [],
+    `  targets: [{ name: ${quoted(bundledTargetName(target2))}, engine: ${remote ? "tv" : engine}, app: { bundleId: ${quoted(target2.bundleId)} } }],`,
     "  workers: 1,",
     "};",
     ""
@@ -43047,7 +43282,7 @@ async function runBundledTest(request, deps) {
   try {
     await mkdir7(dirname9(join19(workspace, runPath)), { recursive: true, mode: 448 });
     await writeFile9(join19(workspace, runPath), source, { mode: 384 });
-    await writeFile9(config2, bundledConfigSource(request.bundledTarget, request.model), { mode: 384 });
+    await writeFile9(config2, bundledConfigSource(request.bundledTarget, request.model, { agentSteps: requiresModel(source) }), { mode: 384 });
     if (deps.onProgress) await writeFile9(progressConfig, progressConfigSource(config2), { mode: 384 });
     await symlink(join19(request.runtime.root, "node_modules"), join19(workspace, "node_modules"), "dir");
     return await spawnRun({
@@ -43267,6 +43502,7 @@ var MatrixRegistry = class {
         deviceId: device2.deviceId,
         deviceName: device2.name ?? device2.deviceId,
         platform: device2.platform,
+        ...device2.appleOs === "tvos" ? { appleOs: "tvos" } : {},
         ...device2.kind ? { kind: device2.kind } : {},
         state: "queued",
         progress: []
@@ -43586,11 +43822,12 @@ async function appsIn(directory2) {
   const entries = await readdir9(directory2).catch(() => []);
   return entries.filter((name) => name.endsWith(".app")).map((name) => join21(directory2, name));
 }
-async function deviceProductDirectories(projectPath4, home2 = homedir6()) {
+async function deviceProductDirectories(projectPath4, home2 = homedir6(), os = "ios", simulator2 = false) {
   const products = [];
+  const suffixes = simulator2 ? [os === "tvos" ? "-appletvsimulator" : "-iphonesimulator"] : xcodeSdkSuffixes(os);
   const productsOf = async (root) => {
     for (const configuration of await readdir9(root).catch(() => [])) {
-      if (configuration.endsWith("-iphoneos")) products.push(join21(root, configuration));
+      if (suffixes.some((suffix) => configuration.endsWith(suffix))) products.push(join21(root, configuration));
     }
   };
   if (projectPath4) await productsOf(join21(projectPath4, "ios", "build", "Build", "Products"));
@@ -43598,29 +43835,65 @@ async function deviceProductDirectories(projectPath4, home2 = homedir6()) {
   for (const project of await readdir9(derived).catch(() => [])) await productsOf(join21(derived, project, "Build", "Products"));
   return products;
 }
-async function findDeviceBuild(appId, commands2, projectPath4, home2) {
+function findDeviceBuild(appId, commands2, projectPath4, home2, os = "ios") {
+  return findBuild(os, appId, commands2, projectPath4, home2);
+}
+function findSimulatorBuild(appId, commands2, projectPath4, home2, os = "ios") {
+  return findBuild(os, appId, commands2, projectPath4, home2, true);
+}
+async function findBuild(os, appId, commands2, projectPath4, home2, simulator2 = false) {
   const candidates = [];
-  for (const directory2 of await deviceProductDirectories(projectPath4, home2)) {
+  for (const directory2 of await deviceProductDirectories(projectPath4, home2, os, simulator2)) {
     for (const app of await appsIn(directory2)) candidates.push({ path: app, time: await modified(app) });
   }
   candidates.sort((a, b) => b.time - a.time);
   for (const { path } of candidates) {
     try {
       const identifier3 = (await commands2.run("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", join21(path, "Info.plist")], { timeout: 5e3 })).trim();
-      if (identifier3 === appId) return path;
+      if (identifier3 !== appId) continue;
+      if (!simulator2 && await builtFor(path, commands2) === (os === "tvos" ? "ios" : "tvos")) continue;
+      return path;
     } catch {
     }
   }
   return void 0;
 }
+async function builtFor(app, commands2) {
+  try {
+    return appleOsOfPlatformName((await commands2.run("/usr/bin/plutil", ["-extract", "DTPlatformName", "raw", "-o", "-", join21(app, "Info.plist")], { timeout: 5e3 })).trim());
+  } catch {
+    return void 0;
+  }
+}
+
+// packages/core/src/tvos-scene.ts
+function tvosRuntimeMajor(runtime) {
+  const match = /^tvOS (\d+)/.exec(runtime ?? "");
+  return match ? Number(match[1]) : void 0;
+}
+function tvosSceneLaunchIssue(input) {
+  const major = tvosRuntimeMajor(input.runtime);
+  if (major === void 0 || major < 27 || input.hasSceneManifest) return void 0;
+  return `${input.appId} has no UIApplicationSceneManifest in its Info.plist, and tvOS 27 apps without the UIScene lifecycle exit right after they launch. Adopt UIScene (a scene delegate and a UIApplicationSceneManifest entry in Info.plist; for React Native, the UIScene setup in your AppDelegate), rebuild for the Apple TV simulator, then run again.`;
+}
+
+// packages/core/src/tvos-metro.ts
+var METRO_FAILURE = /could not connect to the development server|unable to load script|no script url provided|no bundle url present|could not connect to metro|failed to connect to .*:8081|the request timed out.*8081|java\.net\.connectexception|connection refused.*8081/i;
+function looksLikeMetroFailure(text8) {
+  return METRO_FAILURE.test(text8);
+}
+var PHYSICAL_TV_METRO_HINT = "The app could not reach Metro: a Debug build on a physical Apple TV looks for it at localhost, which is the Apple TV itself. Either start Metro and point the build at this Mac's LAN IP (set RCT_METRO_HOST to it, or use `REACT_NATIVE_PACKAGER_HOSTNAME=<LAN IP> npx expo run:ios --device`), or install a Release build that embeds the JavaScript bundle.";
+function withMetroHint(message3) {
+  return looksLikeMetroFailure(message3) && !message3.includes(PHYSICAL_TV_METRO_HINT) ? `${message3} ${PHYSICAL_TV_METRO_HINT}` : message3;
+}
 
 // packages/core/src/testing-prepare.ts
-var LAUNCHER_APP = /^com\.apple\.springboard$|^com\.android\.systemui$|launcher/i;
+var LAUNCHER_APP = /^com\.apple\.springboard$|^com\.apple\.PineBoard$|^com\.android\.systemui$|launcher/i;
 function createLaneExecutor(deps) {
   return {
     async prepare(lane, lanes, signal, setState) {
-      const appId = deps.apps[lane.platform];
-      if (!appId) throw new ExpectedOperationError("invalid_input", `No ${lane.platform === "ios" ? "iOS bundle id" : "Android package"} was given for this run, so ${lane.deviceName} cannot run it.`);
+      const appId = deps.apps[appKeyOf(lane)];
+      if (!appId) throw new ExpectedOperationError("invalid_input", `No ${lane.appleOs === "tvos" ? "Apple TV bundle id" : lane.platform === "ios" ? "iOS bundle id" : "Android package"} was given for this run, so ${lane.deviceName} cannot run it.`);
       let deviceId3 = lane.deviceId;
       if (lane.kind === "physical" && lane.platform === "android") {
         const physical3 = deps.ops.physicalAndroid;
@@ -43639,16 +43912,18 @@ function createLaneExecutor(deps) {
       }
       if (lane.kind === "physical") {
         if (!deps.ops.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS runs are unavailable on this server.");
+        if (lane.appleOs === "tvos") assertPhysicalAppleTvEnabled();
         const physical3 = deps.ops.physicalIos;
+        const os = lane.appleOs === "tvos" ? { appleOs: "tvos" } : {};
         await physical3.ready(deviceId3, { projectPath: deps.projectPath });
         signal.throwIfAborted();
-        if (!await physical3.hasApp(deviceId3, appId)) {
+        if (!await physical3.hasApp(deviceId3, appId, os)) {
           setState("installing");
-          const result4 = physical3.install ? await physical3.install(deviceId3, appId, { projectPath: deps.projectPath }) : "no_build";
-          if (result4 === "no_build") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no device build of it was found on this Mac. Build it for a physical device (for an Expo app, \`npx expo run:ios --device\`), then run again.`);
+          const result4 = physical3.install ? await physical3.install(deviceId3, appId, { projectPath: deps.projectPath, ...os }) : "no_build";
+          if (result4 === "no_build") throw new ExpectedOperationError("app_unavailable", lane.appleOs === "tvos" ? `App not installed: ${appId} is not on ${lane.deviceName}, and no Apple TV device build of it was found on this Mac (Debug-appletvos). Build it for tvOS with the Apple TV as the destination, then run again.` : `App not installed: ${appId} is not on ${lane.deviceName}, and no device build of it was found on this Mac. Build it for a physical device (for an Expo app, \`npx expo run:ios --device\`), then run again.`);
         }
         signal.throwIfAborted();
-        if (!deps.projectMode) await deps.ops.physicalIos.launch(deviceId3, appId);
+        if (!deps.projectMode) await deps.ops.physicalIos.launch(deviceId3, appId, os);
         return deviceId3;
       }
       if (!await deps.ops.isBooted(lane.platform, deviceId3)) {
@@ -43660,15 +43935,37 @@ function createLaneExecutor(deps) {
       if (!await deps.ops.hasApp(lane.platform, deviceId3, appId)) {
         setState("installing");
         const source = await findSource(deps.ops, lane, lanes, deviceId3, appId);
-        if (!source) throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no other booted device has it to copy. Build and install it once, then run again.`);
-        await deps.ops.copyApp(lane.platform, source, deviceId3, appId, signal);
+        if (source) await deps.ops.copyApp(lane.platform, source, deviceId3, appId, signal);
+        else if (lane.appleOs === "tvos") {
+          const result4 = deps.ops.installBuild ? await deps.ops.installBuild(deviceId3, appId, "tvos", { projectPath: deps.projectPath }) : "no_build";
+          if (result4 === "no_build") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no Apple TV simulator build of it was found on this Mac (Debug-appletvsimulator). Build it for an Apple TV simulator and install it once, then run again.`);
+        } else throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no other booted device has it to copy. Build and install it once, then run again.`);
+      }
+      if (lane.appleOs === "tvos") {
+        const issue2 = await deps.ops.launchIssue?.(deviceId3, appId);
+        if (issue2) throw new ExpectedOperationError("app_unavailable", issue2);
       }
       signal.throwIfAborted();
       if (!deps.projectMode) await deps.ops.launch(lane.platform, deviceId3, appId);
       return deviceId3;
     },
-    run: (lane, deviceId3, signal, onProgress) => deps.runTest(lane, deviceId3, signal, onProgress)
+    run: async (lane, deviceId3, signal, onProgress) => {
+      const result4 = await deps.runTest(lane, deviceId3, signal, onProgress).catch((error51) => {
+        throw physicalTvMetroError(lane, error51);
+      });
+      return physicalTvMetroResult(lane, result4);
+    }
   };
+}
+var physicalTv = (lane) => lane.kind === "physical" && lane.appleOs === "tvos";
+function physicalTvMetroError(lane, error51) {
+  if (!physicalTv(lane) || !(error51 instanceof Error) || !looksLikeMetroFailure(error51.message)) return error51;
+  return new ExpectedOperationError("app_unavailable", withMetroHint(error51.message));
+}
+function physicalTvMetroResult(lane, result4) {
+  if (!physicalTv(lane) || result4.status === "passed") return result4;
+  const text8 = [result4.error, result4.output].filter(Boolean).join("\n");
+  return looksLikeMetroFailure(text8) ? { ...result4, error: withMetroHint(result4.error ?? "The app could not load its JavaScript.") } : result4;
 }
 async function findSource(ops, lane, lanes, own2, appId) {
   const tried = /* @__PURE__ */ new Set([own2]);
@@ -43682,13 +43979,16 @@ async function findSource(ops, lane, lanes, own2, appId) {
     }
   };
   for (const other of lanes) {
-    if (other.runId === lane.runId || other.platform !== lane.platform || other.kind === "physical") continue;
+    if (other.runId === lane.runId || other.platform !== lane.platform || other.kind === "physical" || sameAppleOs(other, lane) === false) continue;
     const candidate = other.resolvedDeviceId ?? other.deviceId;
     if (await usable(candidate)) return candidate;
   }
   const booted = await ops.bootedDevices?.(lane.platform).catch(() => []) ?? [];
-  for (const device2 of booted) if (await usable(device2.deviceId)) return device2.deviceId;
+  for (const device2 of booted) if ((device2.appleOs ?? "ios") === (lane.appleOs ?? "ios") && await usable(device2.deviceId)) return device2.deviceId;
   return void 0;
+}
+function sameAppleOs(a, b) {
+  return (a.appleOs ?? "ios") === (b.appleOs ?? "ios");
 }
 async function androidSources(ops, lane, lanes, own2, appId) {
   const found = [];
@@ -43715,9 +44015,10 @@ async function developerModeDisabledWith(run5, deviceId3) {
     return false;
   }
 }
-function physicalIosError(error51, action2, appId) {
+function physicalIosError(error51, action2, appId, os = "ios") {
   if (error51 instanceof ExpectedOperationError) return error51;
   const output = commandOutput(error51);
+  if (os === "tvos") return physicalTvosError(error51, output, action2, appId);
   if (/\blocked\b|passcode|DeviceLocked/i.test(output))
     return new ExpectedOperationError("device_unavailable", `${action2} failed: the device is locked. Unlock it and keep the screen on, then try again.`);
   if (/Developer Mode/i.test(output))
@@ -43734,6 +44035,20 @@ function physicalIosError(error51, action2, appId) {
   if (launch === "10002") return new ExpectedOperationError("device_unavailable", `${action2} failed: ${coreDeviceLaunchHint(launch, appId)}`);
   const failure3 = commandError(error51, action2, "devicectl");
   if (launch === "10004" && !(failure3 instanceof ExpectedOperationError)) failure3.message = `${failure3.message} ${coreDeviceLaunchHint(launch, appId)}`;
+  return failure3;
+}
+function physicalTvosError(error51, output, action2, appId) {
+  if (/no devices matched|device not found|unavailable|not connected|tunnel|timed out|timeout|not reachable|network/i.test(output))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the Apple TV is asleep or off the network. ${APPLE_TV_WAKE_HINT}`);
+  if (/not been explicitly trusted|profile has not been|invalid code signature|untrusted developer|0xe8008018/i.test(output))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the developer profile is not trusted on the Apple TV. Open Settings \u2192 General \u2192 Profiles on the Apple TV (or VPN & Device Management) and trust it, then try again.`);
+  if (/provisioning profile|not provisioned|entitlement|0xe8008015|0xe800801f|doesn't include|not.*included in the profile/i.test(output))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: this build is not provisioned for the Apple TV${appId ? ` (${appId})` : ""}. Register the Apple TV with your team and rebuild for tvOS with automatic signing (in Xcode with the Apple TV as destination, or \`npx expo run:ios --device\` in a react-native-tvos project).`);
+  if (/not installed|could not be found|no such app|ApplicationNotFound|is not an installed/i.test(output))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: ${appId ?? "the app"} is not installed on the Apple TV. Build it for tvOS and install it, then try again.`);
+  const failure3 = commandError(error51, action2, "devicectl");
+  const launch = coreDeviceLaunchCode(output);
+  if (launch === "10002") return new ExpectedOperationError("device_unavailable", `${action2} failed: ${coreDeviceLaunchHint(launch, appId)}`);
   return failure3;
 }
 var APK_PATH = /^\/[\w\-./=+@~]+\.apk$/;
@@ -43789,6 +44104,19 @@ function systemDeviceOps(deps) {
   const ios3 = (id2) => {
     if (!udidSchema.safeParse(id2).success) throw new ExpectedOperationError("invalid_input", "Use an iOS simulator UDID here. For a connected iPhone or iPad, select kind physical from device discovery.");
     return id2;
+  };
+  const assertAppMatchesDeviceOs = async (container, deviceId3, appId) => {
+    if (!container) return;
+    let built;
+    try {
+      built = appleOsOfPlatformName((await commands2.run("/usr/bin/plutil", ["-extract", "DTPlatformName", "raw", "-o", "-", `${container}/Info.plist`], { timeout: 5e3 })).trim());
+    } catch {
+      return;
+    }
+    const device2 = await deps.simulators.device(ios3(deviceId3)).catch(() => void 0);
+    if (!built || !device2?.runtime) return;
+    const on = appleOsOfRuntime(device2.runtime);
+    if (built !== on) throw new ExpectedOperationError("unsupported_platform", `${appId} installed on ${device2.name} is a ${built === "tvos" ? "tvOS" : "iOS"} build, but the device runs ${on === "tvos" ? "tvOS" : "iOS"}. Build it for ${on === "tvos" ? "an Apple TV simulator" : "an iOS simulator"} and install it.`);
   };
   const wireless = (serial) => /:\d+$|\._adb(?:-tls-connect)?\._tcp\.?$/.test(serial);
   const adbShell = async (serial, args, timeout = 1e4) => adb(serial, ["shell", ...args], timeout);
@@ -43859,35 +44187,39 @@ function systemDeviceOps(deps) {
     },
     physicalIos: {
       async ready(deviceId3, options) {
-        const device2 = (await listIosDevices()).find((entry2) => entry2.udid === deviceId3);
-        if (!device2) throw new ExpectedOperationError("device_unavailable", "The iPhone or iPad is no longer in device discovery. Reconnect it and refresh Devices.");
-        if (device2.state !== "connected" || device2.pairingState !== "paired") throw new ExpectedOperationError("device_unavailable", `${device2.name} is not connected and paired. Reconnect and trust this Mac, then refresh Devices.`);
-        if (await developerModeDisabledWith(commands2.run, deviceId3)) throw new ExpectedOperationError("device_unavailable", `Developer Mode is off on ${device2.name}. Turn it on in Settings \u2192 Privacy & Security \u2192 Developer Mode, restart the phone, then try again.`);
+        const device2 = (await (deps.listPhysical ?? listIosDevices)()).find((entry2) => entry2.udid === deviceId3);
+        const tvos = device2?.appleOs === "tvos";
+        if (!device2) throw new ExpectedOperationError("device_unavailable", "The iPhone, iPad or Apple TV is no longer in device discovery. Reconnect it (an Apple TV: wake it with its remote) and refresh Devices.");
+        const unavailable2 = physicalUnavailableHint(device2);
+        if (unavailable2) throw new ExpectedOperationError("device_unavailable", unavailable2);
+        if (!tvos && await developerModeDisabledWith(commands2.run, deviceId3)) throw new ExpectedOperationError("device_unavailable", `Developer Mode is off on ${device2.name}. Turn it on in Settings \u2192 Privacy & Security \u2192 Developer Mode, restart the phone, then try again.`);
         await ensureIosSigning({ projectPath: options?.projectPath });
       },
-      async hasApp(deviceId3, appId) {
+      async hasApp(deviceId3, appId, options) {
+        const tvos = options?.appleOs === "tvos";
         try {
-          const output = await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "info", "apps", "--device", deviceId3, "--include-all-apps", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"], { timeout: 15e3 });
+          const output = await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "info", "apps", "--device", deviceId3, "--include-all-apps", "--quiet", "--timeout", tvos ? "30" : "10", "--omit-deprecated-fields-in-json", "--json-output", "-"], { timeout: tvos ? 45e3 : 15e3 });
           const parsed = JSON.parse(output);
           return parsed.result?.apps?.some((app) => app.bundleIdentifier === appId) ?? false;
         } catch (error51) {
-          throw physicalIosError(error51, "Reading the apps on the device");
+          throw physicalIosError(error51, "Reading the apps on the device", void 0, options?.appleOs);
         }
       },
-      async launch(deviceId3, appId) {
+      async launch(deviceId3, appId, options) {
+        const tvos = options?.appleOs === "tvos";
         try {
-          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "process", "launch", "--device", deviceId3, appId], { timeout: 3e4 });
+          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "process", "launch", "--device", deviceId3, appId], { timeout: tvos ? 9e4 : 3e4 });
         } catch (error51) {
-          throw physicalIosError(error51, "Opening the app", appId);
+          throw physicalIosError(error51, "Opening the app", appId, options?.appleOs);
         }
       },
       async install(deviceId3, appId, options) {
-        const build = await findDeviceBuild(appId, commands2, options?.projectPath);
+        const build = await findDeviceBuild(appId, commands2, options?.projectPath, void 0, options?.appleOs ?? "ios");
         if (!build) return "no_build";
         try {
-          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", deviceId3, build], { timeout: 3e5 });
+          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", deviceId3, build], { timeout: options?.appleOs === "tvos" ? 6e5 : 3e5 });
         } catch (error51) {
-          throw physicalIosError(error51, "Installing the app", appId);
+          throw physicalIosError(error51, "Installing the app", appId, options?.appleOs);
         }
         return "installed";
       }
@@ -43914,11 +44246,17 @@ function systemDeviceOps(deps) {
       return running.udid;
     },
     async hasApp(platform5, deviceId3, appId) {
-      try {
-        if (platform5 === "ios") {
-          await simctl(["get_app_container", ios3(deviceId3), appId, "app"]);
-          return true;
+      if (platform5 === "ios") {
+        let container;
+        try {
+          container = (await simctl(["get_app_container", ios3(deviceId3), appId, "app"])).trim();
+        } catch {
+          return false;
         }
+        await assertAppMatchesDeviceOs(container, deviceId3, appId);
+        return true;
+      }
+      try {
         return parsePmPaths(await adb(deviceId3, ["shell", "pm", "path", appId])).length > 0;
       } catch {
         return false;
@@ -43950,7 +44288,29 @@ function systemDeviceOps(deps) {
     },
     async bootedDevices(platform5) {
       const status = await (platform5 === "ios" ? deps.simulators.list() : deps.android.list());
-      return status.devices.flatMap((device2) => "state" in device2 && device2.state === "Booted" && (device2.platform ?? platform5) === platform5 ? [{ deviceId: device2.udid, name: device2.name }] : []);
+      return status.devices.flatMap((device2) => "state" in device2 && device2.state === "Booted" && (device2.platform ?? platform5) === platform5 ? [{ deviceId: device2.udid, name: device2.name, ...platform5 === "ios" && "runtime" in device2 && appleOsOfRuntime(device2.runtime) === "tvos" ? { appleOs: "tvos" } : {} }] : []);
+    },
+    async installBuild(deviceId3, appId, os, options) {
+      const build = await findSimulatorBuild(appId, commands2, options?.projectPath, void 0, os);
+      if (!build) return "no_build";
+      await simctl(["install", ios3(deviceId3), build], 3e5);
+      return "installed";
+    },
+    async launchIssue(deviceId3, appId) {
+      const device2 = await deps.simulators.device(ios3(deviceId3)).catch(() => void 0);
+      let container;
+      try {
+        container = (await simctl(["get_app_container", ios3(deviceId3), appId, "app"])).trim();
+      } catch {
+        return void 0;
+      }
+      let hasSceneManifest = true;
+      try {
+        await commands2.run("/usr/bin/plutil", ["-extract", "UIApplicationSceneManifest", "raw", "-o", "-", `${container}/Info.plist`], { timeout: 5e3 });
+      } catch (error51) {
+        hasSceneManifest = !/No value at that key path|Could not extract value/i.test(commandOutput(error51));
+      }
+      return tvosSceneLaunchIssue({ runtime: device2?.runtime, hasSceneManifest, appId });
     },
     foregroundApp: async (platform5, deviceId3) => deps.foreground ? deps.foreground(platform5, deviceId3) : null
   };
@@ -43968,6 +44328,9 @@ var panelTargetSchema = external_exports.object({ platform: platform3, kind: kin
     context2.addIssue({ code: "custom", path: ["kind"], message: "Use simulator for iOS or emulator for Android." });
   }
 });
+function panelDisplayModes(sidebarOnly) {
+  return sidebarOnly ? ["fullscreen"] : ["inline", "fullscreen"];
+}
 var PANEL_PAGE_META = "mobile-dev/panel";
 
 // packages/core/src/testing-setup.ts
@@ -44451,11 +44814,13 @@ function dataResult2(data, message3) {
 }
 function projectLaneTargets(targets, devices3, named) {
   const chosen = {};
-  for (const platform5 of new Set(devices3.map((device2) => device2.platform))) {
-    const target2 = named?.[platform5] ? targets.find((entry2) => entry2.name === named[platform5]) : targets.find((entry2) => entry2.platform === platform5 && entry2.bundleId);
-    if (!target2 || target2.platform !== platform5 || !target2.bundleId)
-      throw new ExpectedOperationError("invalid_input", `The project's e2e config has no ${platform5} target${named?.[platform5] ? ` named "${named[platform5]}"` : ""} with a bundleId, so devices of that platform cannot run it.`);
-    chosen[platform5] = { name: target2.name, bundleId: target2.bundleId };
+  const fits = (target2, key) => target2.platform === platformOfAppKey(key) && (key === "android" || (target2.appleOs ?? "ios") === (key === "tvos" ? "tvos" : "ios"));
+  for (const key of new Set(devices3.map(appKeyOf))) {
+    const target2 = named?.[key] ? targets.find((entry2) => entry2.name === named[key]) : targets.find((entry2) => fits(entry2, key) && entry2.bundleId);
+    const label = key === "tvos" ? "Apple TV (tvOS)" : key;
+    if (!target2 || !fits(target2, key) || !target2.bundleId)
+      throw new ExpectedOperationError("invalid_input", `The project's e2e config has no ${label} target${named?.[key] ? ` named "${named[key]}"` : ""} with a bundleId, so ${key === "tvos" ? "Apple TV simulators" : `${key === "ios" ? "iPhone and iPad" : "Android"} devices`} cannot run it.`);
+    chosen[key] = { name: target2.name, bundleId: target2.bundleId };
   }
   return chosen;
 }
@@ -44500,15 +44865,16 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       contents: external_exports.string().max(256 * 1024),
       overwrite: external_exports.boolean().optional(),
       platform: external_exports.enum(["ios", "android"]).optional().describe("With bundleId: the app a Testing Studio test is pinned to. Stored beside the test, never in its source."),
+      appleOs: external_exports.literal("tvos").optional().describe("tvos when the app is an Apple TV app (platform stays ios)."),
       bundleId: external_exports.string().min(1).max(512).optional()
     },
     // Replacing someone's test file is destructive, so the host asks before this runs.
     annotations: destructive2,
     _meta: appVisibility2
-  }, safe2(async ({ projectPath: selected, relativePath, contents, overwrite, platform: platform5, bundleId: bundleId3 }) => {
+  }, safe2(async ({ projectPath: selected, relativePath, contents, overwrite, platform: platform5, appleOs: appleOs2, bundleId: bundleId3 }) => {
     const project = await inspectProject(selected);
     const result4 = await writeTestFile(selected, relativePath, contents, overwrite ?? false);
-    if (result4.written && platform5 && bundleId3) await writeTestTarget(selected, relativePath, { platform: platform5, bundleId: bundleId3 });
+    if (result4.written && platform5 && bundleId3) await writeTestTarget(selected, relativePath, { platform: platform5, ...appleOs2 ? { appleOs: appleOs2 } : {}, bundleId: bundleId3 });
     const shownPath = project.runtimeMode === "bundled" ? `Testing Studio/${relativePath}` : result4.path;
     return dataResult2({ ...result4, path: shownPath, storageMode: project.runtimeMode }, result4.written ? `Saved ${shownPath}` : `${shownPath} already exists.`);
   }));
@@ -44617,6 +44983,7 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     inputSchema: {
       projectPath: projectPath3,
       foregroundPlatform: external_exports.enum(["ios", "android"]).optional(),
+      foregroundAppleOs: external_exports.literal("tvos").optional().describe("tvos when the foreground device is an Apple TV (platform stays ios)."),
       foregroundBundleId: external_exports.string().min(1).max(512).optional(),
       foregroundDeviceId: deviceIdSchema.optional().describe("With foregroundPid, for an iOS simulator app the device's app list leaves out (Apple's own apps)."),
       foregroundPid: external_exports.number().int().positive().optional(),
@@ -44624,10 +44991,10 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     },
     annotations: read2,
     _meta: appVisibility2
-  }, safe2(async ({ projectPath: selected, foregroundPlatform, foregroundBundleId, foregroundDeviceId, foregroundPid, foregroundKind }) => {
+  }, safe2(async ({ projectPath: selected, foregroundPlatform, foregroundAppleOs, foregroundBundleId, foregroundDeviceId, foregroundPid, foregroundKind }) => {
     const resolved = foregroundBundleId ?? (foregroundPlatform === "ios" && foregroundDeviceId && foregroundPid ? await (matrix.foregroundBundle ?? (foregroundKind === "physical" ? physicalBundleForPid : simulatorBundleForPid))(foregroundDeviceId, foregroundPid).catch(() => void 0) : void 0);
     const bundleId3 = resolved && !LAUNCHER_APP.test(resolved) ? resolved : void 0;
-    const project = await inspectProject(selected, foregroundPlatform && bundleId3 ? { platform: foregroundPlatform, bundleId: bundleId3 } : void 0);
+    const project = await inspectProject(selected, foregroundPlatform && bundleId3 ? { platform: foregroundPlatform, ...foregroundAppleOs === "tvos" && foregroundPlatform === "ios" ? { appleOs: "tvos" } : {}, bundleId: bundleId3 } : void 0);
     const needsRuntime = project.runtimeMode === "bundled" && testingRuntimeDownload && testingRuntimeDownload.progress.phase !== "ready";
     return dataResult2({ ...project, needsRuntime: Boolean(needsRuntime), setup: await inspectTestingSetup(project.path, project.configPath || void 0), modelPreference: await readTestingModelPreference(), providers: SETUP_PROVIDERS });
   }));
@@ -44785,6 +45152,25 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     const { tree, screen } = await devices3.read({ deviceId: deviceId3, platform: platform5, projectPath: selected, runtimeRoot, bundleId: bundleId3 });
     return dataResult2({ tree, ...screen ? { screen } : {} });
   }));
+  K3(server, "mobile_testing_press", {
+    title: "Press an Apple TV remote button while recording",
+    description: "Press a remote button on the Apple TV the recorder holds, through the recorder's own device session so it never competes with the mirror's.",
+    inputSchema: { deviceId: deviceIdSchema, projectPath: projectPath3, bundleId: external_exports.string().min(1).max(512), button: external_exports.enum(["up", "down", "left", "right", "select", "menu", "home"]), durationMs: external_exports.number().int().min(1).max(1e4).optional() },
+    annotations: write2,
+    _meta: appVisibility2
+  }, safe2(async ({ deviceId: deviceId3, projectPath: selected, bundleId: bundleId3, button, durationMs }) => {
+    const project = await inspectProject(selected, { platform: "ios", bundleId: bundleId3 });
+    const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
+    const startedAt = performance.now();
+    try {
+      await devices3.perform({ deviceId: deviceId3, platform: "ios", appleOs: "tvos", projectPath: selected, runtimeRoot, bundleId: bundleId3 }, { kind: "press", button, ...durationMs === void 0 ? {} : { durationMs } });
+    } catch (error51) {
+      recordTestingRemotePress("failed", performance.now() - startedAt);
+      throw error51;
+    }
+    recordTestingRemotePress("success", performance.now() - startedAt);
+    return dataResult2({ ok: true });
+  }));
   K3(server, "mobile_testing_physical_app", {
     title: "Check app on physical device",
     description: "Check whether a selected app is installed on a connected iPhone, iPad or Android phone.",
@@ -44816,25 +45202,27 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
   K3(server, "mobile_testing_fill", {
     title: "Enter recorded text on a physical iOS device",
     description: "Apply the recorded field fill through the runner's device session.",
-    inputSchema: { deviceId: deviceIdSchema, projectPath: projectPath3, bundleId: external_exports.string().min(1).max(512), nodeId: external_exports.string().min(1).max(128), text: external_exports.string().max(1e4) },
+    inputSchema: { deviceId: deviceIdSchema, projectPath: projectPath3, bundleId: external_exports.string().min(1).max(512), nodeId: external_exports.string().min(1).max(128), text: external_exports.string().max(1e4), appleOs: external_exports.literal("tvos").optional() },
     annotations: write2,
     _meta: appVisibility2
-  }, safe2(async ({ deviceId: deviceId3, projectPath: selected, bundleId: bundleId3, nodeId, text: text8 }) => {
-    await connectedPhysicalIos(deviceId3);
-    await ensureIosSigning({ projectPath: selected });
+  }, safe2(async ({ deviceId: deviceId3, projectPath: selected, bundleId: bundleId3, nodeId, text: text8, appleOs: appleOs2 }) => {
+    if (appleOs2 !== "tvos") {
+      await connectedPhysicalIos(deviceId3);
+      await ensureIosSigning({ projectPath: selected });
+    }
     const project = await inspectProject(selected, { platform: "ios", bundleId: bundleId3 });
     const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
-    await devices3.fillNode({ deviceId: deviceId3, platform: "ios", projectPath: selected, runtimeRoot, bundleId: bundleId3 }, nodeId, text8);
+    await devices3.fillNode({ deviceId: deviceId3, platform: "ios", ...appleOs2 ? { appleOs: appleOs2 } : {}, projectPath: selected, runtimeRoot, bundleId: bundleId3 }, nodeId, text8);
     return dataResult2({ ok: true });
   }));
   K3(server, "mobile_testing_set_target", {
     title: "Pin a Testing Studio test to an app",
     description: "Store the app (platform and bundle id) a saved Testing Studio test runs against. Only Testing Studio tests carry one; a project test keeps using its config's target. With mode add, the app is added for its platform and the app the test was recorded against stays: use it to give a test the app for its other platform, with the bundleId mobile_testing_wait_for_app returned. Returns the app id pinned. projectPath defaults to the Testing Studio tab's project.",
-    inputSchema: { projectPath: projectPath3.optional(), relativePath: external_exports.string().min(1).max(512), platform: external_exports.enum(["ios", "android"]), bundleId: external_exports.string().min(1).max(512), mode: external_exports.enum(["replace", "add"]).optional() },
+    inputSchema: { projectPath: projectPath3.optional(), relativePath: external_exports.string().min(1).max(512), platform: external_exports.enum(["ios", "android"]), appleOs: external_exports.literal("tvos").optional(), bundleId: external_exports.string().min(1).max(512), mode: external_exports.enum(["replace", "add"]).optional() },
     annotations: write2,
     _meta: sharedVisibility2
-  }, safe2(async ({ projectPath: selected, relativePath, platform: platform5, bundleId: bundleId3, mode }) => {
-    const pinned2 = await writeTestTarget(await resolveProject(selected), relativePath, { platform: platform5, bundleId: bundleId3 }, mode);
+  }, safe2(async ({ projectPath: selected, relativePath, platform: platform5, appleOs: appleOs2, bundleId: bundleId3, mode }) => {
+    const pinned2 = await writeTestTarget(await resolveProject(selected), relativePath, { platform: platform5, ...appleOs2 ? { appleOs: appleOs2 } : {}, bundleId: bundleId3 }, mode);
     return dataResult2(
       { pinned: pinned2, ...pinned2 ? { added: { platform: platform5, bundleId: bundleId3, mode: mode ?? "replace" } } : {} },
       pinned2 ? `Pinned ${platform5} ${bundleId3} to ${relativePath} (${mode ?? "replace"}).` : "Only Testing Studio tests carry a pinned app; nothing was changed."
@@ -44847,13 +45235,13 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
   });
   async function prepareRequest(input) {
     const { projectPath: selected, relativePath, configPath, timeoutMs, target: target2, pin, model, untilSource } = input;
-    let { platform: platform5, bundleId: bundleId3 } = input;
+    let { platform: platform5, bundleId: bundleId3, appleOs: appleOs2 } = input;
     if (!(platform5 && bundleId3)) {
       const stored = await readTestTarget(selected, relativePath).catch(() => void 0);
-      if (stored) ({ platform: platform5, bundleId: bundleId3 } = storedApp(stored, platform5, bundleId3));
+      if (stored) ({ platform: platform5, bundleId: bundleId3, appleOs: appleOs2 } = storedApp(stored, platform5, bundleId3, appleOs2));
     }
     const project = await inspectProject(selected, platform5 && bundleId3 ? { platform: platform5, bundleId: bundleId3 } : void 0);
-    if (pin && platform5 && bundleId3) await writeTestTarget(selected, relativePath, { platform: platform5, bundleId: bundleId3 }).catch(() => false);
+    if (pin && platform5 && bundleId3) await writeTestTarget(selected, relativePath, { platform: platform5, ...appleOs2 ? { appleOs: appleOs2 } : {}, bundleId: bundleId3 }).catch(() => false);
     const paths = await resolveTestRunPaths(selected, relativePath, project.runtimeMode === "project" ? configPath : void 0, untilSource !== void 0);
     const selectedTarget = project.targets.find((entry2) => entry2.name === target2) ?? project.targets.find((entry2) => entry2.platform === platform5 && (!bundleId3 || entry2.bundleId === bundleId3)) ?? project.targets[0];
     const bundledSource = project.runtimeMode === "bundled" ? untilSource ?? await readTestFile(selected, relativePath) : untilSource;
@@ -44864,14 +45252,15 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       ...target2 ? { target: target2 } : {},
       ...bundledSource === void 0 ? {} : { untilSource: bundledSource },
       runtime: { mode: project.runtimeMode, root: runtimeRoot },
-      ...project.runtimeMode === "bundled" && platform5 && bundleId3 ? { bundledTarget: { platform: platform5, bundleId: bundleId3 } } : project.runtimeMode === "bundled" && selectedTarget?.platform && selectedTarget.bundleId ? { bundledTarget: { platform: selectedTarget.platform, bundleId: selectedTarget.bundleId } } : {},
+      ...project.runtimeMode === "bundled" && platform5 && bundleId3 ? { bundledTarget: { platform: platform5, bundleId: bundleId3, ...appleOs2 ? { appleOs: appleOs2, ...input.deviceId ? { device: input.deviceId } : {} } : {} } } : project.runtimeMode === "bundled" && selectedTarget?.platform && selectedTarget.bundleId ? { bundledTarget: { platform: selectedTarget.platform, bundleId: selectedTarget.bundleId } } : {},
       ...model ? { model } : {}
     };
-    return { request, project, platform: platform5, bundleId: bundleId3 };
+    return { request, project, platform: platform5, appleOs: appleOs2, bundleId: bundleId3 };
   }
-  function storedApp(stored, platform5, bundleId3) {
-    const chosen = platform5 ?? stored.platform;
-    return { platform: chosen, bundleId: bundleId3 ?? (chosen === stored.platform ? stored.bundleId : stored.apps?.[chosen]) };
+  function storedApp(stored, platform5, bundleId3, appleOs2) {
+    const chosen = platform5 ? { platform: platform5, appleOs: appleOs2 } : { platform: stored.platform, appleOs: stored.appleOs };
+    const key = appKeyOf(chosen);
+    return { platform: chosen.platform, ...key === "tvos" ? { appleOs: "tvos" } : {}, bundleId: bundleId3 ?? (key === appKeyOf(stored) ? stored.bundleId : stored.apps?.[key]) };
   }
   async function attachFailure(lane, result4, source, read12) {
     const failure3 = describeFailure(result4, source);
@@ -44918,6 +45307,8 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       timeoutMs: external_exports.number().int().min(1e4).max(30 * 6e4).optional(),
       target: external_exports.string().min(1).max(256).optional().describe("The e2e target name to run against, so a flow recorded on Android does not run on the config's first (iOS) target."),
       platform: external_exports.enum(["ios", "android"]).optional().describe("The mirrored platform for a bundled run."),
+      appleOs: external_exports.literal("tvos").optional().describe("tvos when the mirrored device is an Apple TV (platform stays ios); with deviceId the run is pinned to it."),
+      deviceId: deviceIdSchema.optional().describe("The Apple TV simulator to run on, for a bundled tvOS run."),
       bundleId: external_exports.string().min(1).max(512).optional().describe("The app identifier for a bundled run: the test's pinned app, or the foreground app when it has none."),
       pin: external_exports.boolean().optional().describe("Pin platform and bundleId to the saved test before running, for a bundled test that has no app yet."),
       model: modelSchema.optional(),
@@ -44958,11 +45349,12 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       devices: external_exports.array(external_exports.object({
         deviceId: deviceIdSchema.describe("An iOS simulator UDID, physical iOS hardware UDID, Android serial, or avd: id from device discovery."),
         platform: external_exports.enum(["ios", "android"]),
+        appleOs: external_exports.literal("tvos").optional().describe("tvos for an Apple TV simulator (platform stays ios). A test runs only on devices of its own OS."),
         kind: external_exports.enum(["simulator", "emulator", "physical"]).optional(),
         name: external_exports.string().min(1).max(128).optional().describe("A label for the lane.")
       })).min(1).max(16),
-      apps: external_exports.object({ ios: external_exports.string().min(1).max(512).optional(), android: external_exports.string().min(1).max(512).optional() }).optional().describe("The app id per platform: the iOS bundle id and the Android package name. Defaults to the apps the test is pinned to. Ignored for a project with its own e2e config, which uses its targets' apps."),
-      targets: external_exports.object({ ios: external_exports.string().min(1).max(256).optional(), android: external_exports.string().min(1).max(256).optional() }).optional().describe("Project mode only: the config's target name per platform. Defaults to the first target of each platform."),
+      apps: external_exports.object({ ios: external_exports.string().min(1).max(512).optional(), tvos: external_exports.string().min(1).max(512).optional(), android: external_exports.string().min(1).max(512).optional() }).optional().describe("The app id per OS: the iPhone/iPad bundle id, the Apple TV bundle id and the Android package name. Defaults to the apps the test is pinned to. Ignored for a project with its own e2e config, which uses its targets' apps."),
+      targets: external_exports.object({ ios: external_exports.string().min(1).max(256).optional(), tvos: external_exports.string().min(1).max(256).optional(), android: external_exports.string().min(1).max(256).optional() }).optional().describe("Project mode only: the config's target name per platform. Defaults to the first target of each platform."),
       limit: external_exports.number().int().min(1).max(MAX_MATRIX_LIMIT).optional().describe("How many devices run at once. Default 3."),
       timeoutMs: external_exports.number().int().min(1e4).max(30 * 6e4).optional(),
       model: modelSchema.optional(),
@@ -44973,7 +45365,7 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
   }, safe2(async (raw) => {
     const projectPathValue = await resolveProject(raw.projectPath);
     const stored = await readTestTarget(projectPathValue, raw.relativePath).catch(() => void 0);
-    const apps = { ...stored ? { [stored.platform]: stored.bundleId, ...stored.apps } : {}, ...raw.apps };
+    const apps = { ...stored ? { [appKeyOf(stored)]: stored.bundleId, ...stored.apps } : {}, ...raw.apps };
     const input = { ...raw, projectPath: projectPathValue, apps };
     const unique = new Set(input.devices.map((device2) => device2.deviceId));
     if (unique.size !== input.devices.length) throw new ExpectedOperationError("invalid_input", "Each device can appear only once in a matrix.");
@@ -44991,7 +45383,7 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     }
     if (input.devices.some((device2) => device2.kind === "physical" && device2.platform === "ios")) await ensureIosSigning({ projectPath: projectPathValue });
     const first = input.devices[0];
-    const { request, project } = await prepareRequest({ ...input, platform: first.platform, ...input.apps[first.platform] ? { bundleId: input.apps[first.platform] } : {} });
+    const { request, project } = await prepareRequest({ ...input, platform: first.platform, ...first.appleOs === "tvos" ? { appleOs: "tvos" } : {}, ...input.apps[appKeyOf(first)] ? { bundleId: input.apps[appKeyOf(first)] } : {} });
     if (project.runtimeMode === "project") {
       const lanes = projectLaneTargets(project.targets, input.devices, input.targets);
       await devices3.releaseOn(input.devices.map((device2) => device2.deviceId)).catch(() => void 0);
@@ -44999,18 +45391,21 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
         ops: matrix.ops,
         projectMode: true,
         projectPath: input.projectPath,
-        apps: Object.fromEntries(Object.entries(lanes).map(([platform5, target2]) => [platform5, target2.bundleId])),
+        apps: Object.fromEntries(Object.entries(lanes).map(([key, target2]) => [key, target2.bundleId])),
         runTest: (lane, deviceId3, signal, onProgress) => runTest(
-          { ...request, configPath: project.configPath, target: lanes[lane.platform].name, projectLane: { target: lanes[lane.platform].name, device: deviceId3, ...lane.kind === "physical" && lane.platform === "ios" ? { stateDir: projectStateDir(request.projectPath) } : {} } },
+          { ...request, configPath: project.configPath, target: lanes[appKeyOf(lane)].name, projectLane: { target: lanes[appKeyOf(lane)].name, device: deviceId3, ...lane.kind === "physical" && lane.platform === "ios" ? { stateDir: projectStateDir(request.projectPath) } : {} } },
           { release: () => devices3.releaseOn([lane.deviceId, deviceId3]), onProgress, signal }
         )
       });
       const { run: run6 } = launchMatrix(input.relativePath, input.devices, input.limit, projectExecutor);
       return dataResult2({ matrixId: run6.matrixId, limit: run6.limit, lanes: snapshotMatrix(run6).lanes }, `Started ${run6.lanes.length} lanes, up to ${run6.limit} at once.`);
     }
-    for (const platform5 of ["ios", "android"]) {
-      if (input.devices.some((device2) => device2.platform === platform5) && !apps[platform5])
-        throw new ExpectedOperationError("app_unavailable", `This test has no ${platform5} app yet. Ask the user to open the app on a ${platform5} device, call mobile_testing_wait_for_app with platform "${platform5}", pin the bundleId it returns with mobile_testing_set_target mode "add", then run again.`);
+    for (const key of ["ios", "tvos", "android"]) {
+      const missing = input.devices.find((device2) => appKeyOf(device2) === key);
+      if (!missing || apps[key]) continue;
+      if (key !== "android" && stored && appKeyOf(stored) !== key)
+        throw new ExpectedOperationError("invalid_input", `This test targets ${appKeyOf(stored) === "tvos" ? "Apple TV" : "iPhone and iPad"}, so ${missing.name ?? "this device"} (${key === "tvos" ? "Apple TV" : "iPhone or iPad"}) cannot run it. Pick devices of the test's own OS, or pin an app for ${key === "tvos" ? "Apple TV" : "iOS"} with mobile_testing_set_target mode "add".`);
+      throw new ExpectedOperationError("app_unavailable", `This test has no ${key === "tvos" ? "Apple TV" : key} app yet. Ask the user to open the app on a ${key === "tvos" ? "Apple TV" : key} device, call mobile_testing_wait_for_app with platform "${platformOfAppKey(key)}", pin the bundleId it returns with mobile_testing_set_target mode "add"${key === "tvos" ? ' and appleOs "tvos"' : ""}, then run again.`);
     }
     await devices3.releaseOn(input.devices.map((device2) => device2.deviceId)).catch(() => void 0);
     const executor = createLaneExecutor({
@@ -45019,10 +45414,10 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       projectPath: input.projectPath,
       runTest: async (lane, deviceId3, signal, onProgress) => {
         const result4 = await runTest(
-          { ...request, bundledTarget: { platform: lane.platform, bundleId: input.apps[lane.platform], device: deviceId3 } },
+          { ...request, bundledTarget: { platform: lane.platform, ...lane.appleOs === "tvos" ? { appleOs: "tvos" } : {}, bundleId: input.apps[appKeyOf(lane)], device: deviceId3 } },
           { release: () => devices3.releaseOn([lane.deviceId, deviceId3]), onProgress, signal }
         );
-        await attachFailure(lane, result4, request.untilSource ?? "", { deviceId: deviceId3, platform: lane.platform, projectPath: input.projectPath, runtimeRoot: project.runtime.root, bundleId: input.apps[lane.platform], physical: lane.kind === "physical" && lane.platform === "ios" });
+        await attachFailure(lane, result4, request.untilSource ?? "", { deviceId: deviceId3, platform: lane.platform, projectPath: input.projectPath, runtimeRoot: project.runtime.root, bundleId: input.apps[appKeyOf(lane)], physical: lane.kind === "physical" && lane.platform === "ios" });
         return result4;
       }
     });
@@ -45147,8 +45542,13 @@ var PINNED_KINDS = [
   "assertEnabled",
   "assertDisabled",
   "assertSelected",
-  "swipe"
+  "swipe",
+  "assertFocused",
+  "pressUntilFocused"
 ];
+var TVOS_REFUSED_KINDS = ["tap", "doubleTap", "longPress", "swipe", "scrollUntilVisible"];
+var TVOS_ONLY_KINDS = ["press", "pressUntilFocused", "assertFocused"];
+var TVOS_CONTEXT = "This is an Apple TV. The UI is focus-based: there is no tap or swipe. Move focus with step kind press (up/down/left/right), activate the focused element with press select, go back with press menu. Elements marked focused hold focus now; check it with assertFocused. To reach an element, use pressUntilFocused with its ref and a direction rather than counting presses.";
 var AGENT_KINDS = ["agentAct", "agentAssert", "agentWaitFor"];
 var TREE_TTL_MS = 1500;
 function identity(component) {
@@ -45159,6 +45559,10 @@ function hasNavigated(before, after) {
   let kept = 0;
   for (const value of before) if (after.has(value)) kept += 1;
   return kept / before.size < 1 / 3;
+}
+function focusedNames(components) {
+  const names = components.filter((component) => component.focused).map((component) => component.label || component.text || component.identifier || component.role || "");
+  return [...new Set(names.filter(Boolean))];
 }
 function refused(message3) {
   throw new ExpectedOperationError("invalid_input", message3);
@@ -45329,7 +45733,7 @@ var TestingAgentRecordings = class {
     if (unmet) refused(`The Testing Studio tab has not switched to ${sameProjectPath(unmet, studioWorkspacePath()) ? "No project" : unmet} yet. Try again in a moment; do not open the panel again, it is already open.`);
     const context2 = await this.resolveTarget(projectPath4);
     this.session = {
-      target: { deviceId: context2.deviceId, platform: context2.platform, projectPath: context2.projectPath, bundleId: context2.bundleId },
+      target: { deviceId: context2.deviceId, platform: context2.platform, ...context2.appleOs ? { appleOs: context2.appleOs } : {}, projectPath: context2.projectPath, bundleId: context2.bundleId },
       title: input.title.trim() || "a recorded flow",
       goal: input.goal.trim(),
       steps: [],
@@ -45355,7 +45759,7 @@ var TestingAgentRecordings = class {
       platform: context2.platform,
       bundleId: context2.bundleId,
       ...context2.picked.length ? { picked: context2.picked, report: `Recording on ${context2.picked.join(" with ")} (chosen automatically); tell the user.` } : {},
-      next: "Call mobile_testing_agent_screen to read the screen, then mobile_testing_agent_step with one of its refs. Re-read after every step that acts."
+      next: context2.appleOs === "tvos" ? `${TVOS_CONTEXT} Call mobile_testing_agent_screen to read the screen. Every press returns the focused element.` : "Call mobile_testing_agent_screen to read the screen, then mobile_testing_agent_step with one of its refs. Re-read after every step that acts."
     };
   }
   /** The device and app to record against, from the panel's selection and then the machine. Refuses with what is missing. */
@@ -45407,7 +45811,7 @@ var TestingAgentRecordings = class {
     if (problems.length > 0 || !device2) {
       refused(`Cannot start recording yet. ${problems.join(" ")} Then begin again.`);
     }
-    return { projectPath: projectPath4, deviceId: device2.deviceId, platform: device2.platform, ...reported?.kind === "physical" ? { kind: "physical" } : {}, bundleId: bundleId3, picked };
+    return { projectPath: projectPath4, deviceId: device2.deviceId, platform: device2.platform, ...reported?.kind === "physical" ? { kind: "physical" } : {}, ...reported?.deviceId === device2.deviceId && reported.appleOs ? { appleOs: reported.appleOs } : {}, bundleId: bundleId3, picked };
   }
   /**
    * The runner's element tree as the agent's eyes.
@@ -45422,6 +45826,7 @@ var TestingAgentRecordings = class {
     if (session.rows.length === 0 || performance.now() - session.readAt > TREE_TTL_MS) await this.refresh(session);
     return {
       readId: session.readId,
+      ...session.target.appleOs === "tvos" ? { context: TVOS_CONTEXT, focused: focusedNames(session.components) } : {},
       ...session.screen ? { screen: session.screen } : {},
       elements: session.rows,
       ...session.truncated > 0 ? { truncated: session.truncated, note: `${session.truncated} further elements were left out of this read. Scroll with a swipe step if what you need is not here.` } : {}
@@ -45458,6 +45863,7 @@ var TestingAgentRecordings = class {
         ...component.identifier ? { testId: component.identifier } : {},
         ...component.disabled ? { enabled: false } : {},
         ...component.selected ? { selected: true } : {},
+        ...component.focused ? { focused: true } : {},
         // A role query skips it and a tap cannot land on it; text and label queries still resolve
         // it, so it is an element to assert about or to scroll to, not one to act on.
         ...component.hidden ? { offScreen: true } : {},
@@ -45485,17 +45891,73 @@ var TestingAgentRecordings = class {
    */
   async step(input) {
     const session = this.recording();
-    const kind3 = input.kind ?? (input.instruction ? "agentAct" : "tap");
+    const tvos = session.target.appleOs === "tvos";
+    const kind3 = input.kind ?? (input.instruction ? "agentAct" : tvos ? "press" : "tap");
+    if (tvos && TVOS_REFUSED_KINDS.includes(kind3)) {
+      refused(`${kind3} needs a touch screen and this is an Apple TV. Move focus with kind press (button up/down/left/right) or pressUntilFocused (a ref and a direction), activate with press select, and check focus with assertFocused.`);
+    }
+    if (!tvos && TVOS_ONLY_KINDS.includes(kind3)) refused(`${kind3} drives an Apple TV remote and this device is not an Apple TV.`);
+    if (kind3 === "press") return this.recordPress(session, input);
     const instruction2 = input.instruction?.trim();
     if (AGENT_KINDS.includes(kind3)) {
       if (!instruction2) refused(`${kind3} is a sentence the runner resolves at run time, so it needs an instruction.`);
       return this.recordAgentStep(session, kind3, instruction2);
     }
     if (!PINNED_KINDS.includes(kind3)) {
-      refused(`"${kind3}" is not a step the runner has. Use one of: ${PINNED_KINDS.join(", ")}, or an instruction with agentAct/agentAssert/agentWaitFor.`);
+      refused(`"${kind3}" is not a step the runner has. Use one of: ${PINNED_KINDS.filter((entry2) => tvos ? !TVOS_REFUSED_KINDS.includes(entry2) : !TVOS_ONLY_KINDS.includes(entry2)).join(", ")}${tvos ? ", press" : ""}, or an instruction with agentAct/agentAssert/agentWaitFor.`);
     }
     if (instruction2 && !input.ref) return this.recordAgentStep(session, "agentAct", instruction2);
     return this.recordPinnedStep(session, kind3, input);
+  }
+  /**
+   * Records one remote press and takes it, then reports where focus went.
+   *
+   * The focused element is returned because a press is otherwise blind: nothing says whether focus
+   * moved, and an agent that cannot see the result of a press repeats it or gives up.
+   */
+  async recordPress(session, input) {
+    const button = input.button;
+    if (!button || !REMOTE_BUTTONS.includes(button)) refused(`press needs a button: ${REMOTE_BUTTONS.join(", ")}.`);
+    const durationMs = input.durationMs === void 0 ? void 0 : Math.round(input.durationMs);
+    if (durationMs !== void 0 && !(durationMs > 0 && durationMs <= 1e4)) refused("durationMs is a long press in milliseconds, up to 10000.");
+    const step = { id: crypto.randomUUID(), kind: "press", button, label: pressLabel(button, durationMs), ...durationMs === void 0 ? {} : { durationMs } };
+    return this.takePress(session, step, { kind: "press", button, ...durationMs === void 0 ? {} : { durationMs } });
+  }
+  async takePress(session, step, action2) {
+    const taken = await this.addStep(session, step, action2);
+    return { ...taken, focused: focusedNames(session.components), next: "Focus is reported in `focused`. Call mobile_testing_agent_screen for the full screen before a step that names an element." };
+  }
+  /** Presses a direction until the element holds focus, giving up after the step's bound. */
+  async pressUntilFocused(session, step, direction) {
+    session.steps.push(step);
+    this.changed();
+    let presses = 0;
+    try {
+      while (!selectorIsFocused(session.components, step.selector) && presses < DEFAULT_MAX_FOCUS_PRESSES) {
+        await this.devices.perform(session.target, { kind: "press", button: direction });
+        presses += 1;
+        await this.refresh(session);
+      }
+    } catch (error51) {
+      session.error = errorMessage(error51);
+      this.changed();
+      session.refs = /* @__PURE__ */ new Map();
+      session.rows = [];
+      throw error51;
+    }
+    const arrived = selectorIsFocused(session.components, step.selector);
+    recordTestingPressUntilFocused(arrived ? "found" : "exhausted", presses);
+    return {
+      ok: true,
+      index: session.steps.length,
+      label: step.label,
+      source: stepExpression(step),
+      acted: true,
+      presses,
+      arrived,
+      focused: focusedNames(session.components),
+      next: arrived ? "Focus is on the element. Call mobile_testing_agent_screen before the next step." : `Focus did not reach the element in ${presses} presses ${direction}. It is on ${focusedNames(session.components).join(", ") || "nothing"}. Try another direction, or drop the step with mobile_testing_agent_abort.`
+    };
   }
   recordAgentStep(session, kind3, instruction2) {
     const step = { kind: kind3, instruction: instruction2, id: crypto.randomUUID(), label: agentStepLabel(kind3, instruction2) };
@@ -45539,13 +46001,17 @@ var TestingAgentRecordings = class {
       id: crypto.randomUUID(),
       kind: kind3,
       selector: resolved.selector,
-      label: stepLabel(kind3, resolved.selector, kind3 === "swipe" ? direction : value),
-      ...kind3 === "swipe" ? { direction } : value === void 0 ? {} : { value },
+      label: stepLabel(kind3, resolved.selector, kind3 === "swipe" || kind3 === "pressUntilFocused" ? direction : value),
+      ...kind3 === "swipe" || kind3 === "pressUntilFocused" ? { direction } : value === void 0 ? {} : { value },
       ...resolved.ambiguous ? { ambiguous: true } : {},
       // Kept so the panel's step list can offer the same commands long after this screen has gone.
       target: stepTarget(resolved.component ?? entry2.component)
     };
     const effect = stepEffect(kind3);
+    if (effect === "focus") {
+      if (!input.direction) refused("pressUntilFocused needs a direction: the way focus has to move to reach the element.");
+      return this.pressUntilFocused(session, step, direction);
+    }
     if (effect === "swipe") return this.addStep(session, step, { kind: "swipe", ...swipePath(entry2.component.bounds, direction) });
     if (effect === "none") return this.addStep(session, step);
     const deviceRef = entry2.ref;
@@ -45632,7 +46098,7 @@ var TestingAgentRecordings = class {
         const relativePath = `tests/${base2}${attempt === 1 ? "" : `-${attempt}`}.e2e.ts`;
         const written = await writeTestFile(session.target.projectPath, relativePath, source, false);
         if (!written.written) continue;
-        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, bundleId: session.target.bundleId });
+        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, ...session.target.appleOs === "tvos" ? { appleOs: "tvos" } : {}, bundleId: session.target.bundleId });
         session.savedPath = relativePath;
         return { relativePath };
       }
@@ -45714,9 +46180,11 @@ function registerTestingAgentTools(server, devices3, recordings = new TestingAge
     description: "Record one step of the flow and, when it acts, take it on the device so the next step is read from the screen the test will be on. Pass a ref from the last screen read; assertions record without touching the device. Pass an instruction and no ref only for an element the screen read reported no selector for. The result says navigated: true when the step replaced the screen, with the recording's goal as a reminder of its scope.",
     inputSchema: {
       ref: external_exports.string().min(1).max(64).optional().describe("An element ref from the latest mobile_testing_agent_screen."),
-      kind: external_exports.enum([...PINNED_KINDS, ...AGENT_KINDS]).optional().describe("The step; defaults to tap, or agentAct with an instruction."),
+      kind: external_exports.enum([...PINNED_KINDS, ...AGENT_KINDS, "press"]).optional().describe("The step; defaults to tap, or agentAct with an instruction. On an Apple TV it defaults to press, and tap, swipe and scrollUntilVisible are refused: use press, pressUntilFocused and assertFocused."),
+      button: external_exports.enum(REMOTE_BUTTONS).optional().describe("Apple TV only: the remote button a press step presses."),
+      durationMs: external_exports.number().int().min(1).max(1e4).optional().describe("Apple TV only: hold the button this long, in milliseconds, for a long press."),
       value: external_exports.string().max(2048).optional().describe("The text fill types, or the text an assertion compares with."),
-      direction: external_exports.enum(["up", "down", "left", "right"]).optional().describe("Which way a swipe goes. A swipe with no ref swipes the viewport."),
+      direction: external_exports.enum(["up", "down", "left", "right"]).optional().describe("Which way a swipe goes (a swipe with no ref swipes the viewport), or which way pressUntilFocused moves focus."),
       instruction: external_exports.string().max(1e3).optional().describe("A sentence for agent.act/agent.assert, for an element nothing can name.")
     },
     annotations: write3,
@@ -45751,6 +46219,7 @@ function registerTestingAgentTools(server, devices3, recordings = new TestingAge
       deviceId: deviceIdSchema.or(external_exports.literal("")),
       platform: external_exports.enum(["ios", "android"]).optional(),
       kind: external_exports.literal("physical").optional(),
+      appleOs: external_exports.literal("tvos").optional(),
       bundleId: external_exports.string().max(512)
     },
     annotations: write3,
@@ -52034,7 +52503,15 @@ async function createPlugin(html, options = {}) {
   });
   registerTestingAgentTools(server, testingDevices, testingRecordings);
   const resource = async () => typeof html === "string" ? { html } : await html();
-  const page = async () => configureUI((await resource()).html);
+  function configurePanelPage(content) {
+    const configured = configureUI(content);
+    if (panel?.placement === "sidebar") return configured.replace('data-view="panel"', 'data-sidebar-only data-view="panel"');
+    return configured;
+  }
+  const page = async () => {
+    const current = await resource();
+    return configurePanelPage(current.html);
+  };
   server.registerResource("mobile-dev-live", new ResourceTemplate(`${LIVE_UI_URI}?after={revision}`, { list: void 0 }), {
     mimeType: "application/json",
     description: "Read a changed local development UI through MCP. Unchanged reads omit the HTML."
@@ -52042,11 +52519,14 @@ async function createPlugin(html, options = {}) {
     const { html: content, liveRevision: revision } = await resource();
     return { contents: [{ uri: uri2.href, mimeType: "application/json", text: JSON.stringify({
       revision,
-      html: revision && revision !== uri2.searchParams.get("after") ? configureUI(content) : void 0
+      html: revision && revision !== uri2.searchParams.get("after") ? configurePanelPage(content) : void 0
     }) }] };
   });
   const readCard = (view) => async (uri2) => {
-    const content = (await page()).replace('data-view="panel"', `data-view="${view}"${panel?.inline ? " data-workspace" : ""}`);
+    const current = await resource();
+    const html2 = configureUI(current.html);
+    const workspace = panel && panel.placement !== "browser" ? " data-workspace" : "";
+    const content = html2.replace('data-view="panel"', `data-view="${view}"${workspace}`);
     return { contents: [{ uri: uri2.href, mimeType: p, text: content, _meta: {
       ui: { prefersBorder: true, permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
       "openai/ui": { preferredDisplayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }
@@ -52397,6 +52877,7 @@ var commandAnnotations = {
   shutdown: write7,
   swipe: write7,
   type: write7,
+  "tv-remote": write7,
   "action-button": destructive4,
   batch: destructive4,
   clipboard: destructive4,
@@ -53530,7 +54011,8 @@ async function readBezel(baguette, udid, screen) {
 // packages/core/src/baguette.ts
 import { execFile as execFile21, spawn as spawn14 } from "node:child_process";
 import { promisify as promisify20 } from "node:util";
-import { access as access10 } from "node:fs/promises";
+import { access as access10, stat as stat15 } from "node:fs/promises";
+import { once } from "node:events";
 import { constants as constants6 } from "node:fs";
 import { createServer as createServer4 } from "node:net";
 import { setTimeout as delay6 } from "node:timers/promises";
@@ -53540,6 +54022,7 @@ function unnamedRoot(described) {
 }
 var BRIDGE_RESTART_INTERVAL = 1e4;
 var PORT_ATTEMPTS = 3;
+var CORE_SIMULATOR_BINARY = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/Current/CoreSimulator";
 var listFailures = /* @__PURE__ */ new WeakMap();
 function listError(status) {
   const error51 = new Error(status.error);
@@ -53575,6 +54058,18 @@ async function kickstartAccessibilityBridge(udid, signal) {
     signal
   });
 }
+async function bootTvSimulator(udid, signal) {
+  try {
+    await promisify20(execFile21)("/usr/bin/xcrun", ["simctl", "boot", udid], {
+      timeout: 15e3,
+      maxBuffer: 64 * 1024,
+      encoding: "utf8",
+      signal
+    });
+  } catch (error51) {
+    if (!/current state: (?:Booted|Booting)|already booted|already booting/i.test(String(error51.stderr ?? error51))) throw error51;
+  }
+}
 var definitionSchema = external_exports.object({
   identity: external_exports.object({ udid: udidSchema, name: external_exports.string(), model: external_exports.string() }),
   screen: external_exports.object({
@@ -53590,6 +54085,8 @@ var Baguette = class {
   resourceSaving;
   baseUrl;
   child;
+  launchedFrameworkId;
+  frameworkPath;
   starting;
   lifecycle = new AbortController();
   deviceChanges = /* @__PURE__ */ new Map();
@@ -53598,12 +54095,15 @@ var Baguette = class {
   kickstartBridge;
   bridgeRestarts = /* @__PURE__ */ new Map();
   launchBackend;
+  bootTv;
   startFailures = new FailureEpisodes();
-  constructor(baseUrl, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette) {
+  constructor(baseUrl, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette, frameworkPath = CORE_SIMULATOR_BINARY, bootTv = bootTvSimulator) {
     this.embedded = baseUrl == null;
     this.baseUrl = parseBaseUrl(baseUrl ?? "http://127.0.0.1:0");
     this.kickstartBridge = kickstartBridge;
     this.launchBackend = launchBackend;
+    this.frameworkPath = frameworkPath;
+    this.bootTv = bootTv;
   }
   async json(path, options = {}, timeout = 1e4) {
     const command3 = backendCommand("baguette", path);
@@ -53721,8 +54221,46 @@ var Baguette = class {
   }
   async ensureStarted() {
     const current = await this.status();
-    if (current.connected) return current;
+    if (current.connected) {
+      const child = this.child;
+      if (current.devices.length > 0 || child === void 0) return current;
+      const installedId = await this.frameworkId();
+      if (installedId === this.launchedFrameworkId) return current;
+      if (installedId === void 0) throw new Error("CoreSimulator is unavailable. Wait for Xcode to finish installing its components.");
+      return this.restartAfterFrameworkUpdate(child);
+    }
     if (this.child) throw listError(current);
+    return this.startBackend();
+  }
+  async frameworkId() {
+    try {
+      const file3 = await stat15(this.frameworkPath, { bigint: true });
+      return `${file3.dev}:${file3.ino}`;
+    } catch (error51) {
+      if (isMissingFile(error51)) return void 0;
+      throw error51;
+    }
+  }
+  // A running Baguette can still answer HTTP with an empty list after Xcode replaces its loaded framework.
+  async restartAfterFrameworkUpdate(child) {
+    try {
+      if (this.child === child) {
+        const deadline = AbortSignal.timeout(5e3);
+        const signal = AbortSignal.any([deadline, this.lifecycle.signal]);
+        const exit = once(child, "exit", { signal });
+        child.kill("SIGTERM");
+        await exit;
+      }
+      this.lifecycle.signal.throwIfAborted();
+      const status = await this.startBackend();
+      recordBaguetteFrameworkRestart("restarted");
+      return status;
+    } catch (error51) {
+      if (this.disposed === false) recordBaguetteFrameworkRestart("failed");
+      throw error51;
+    }
+  }
+  async startBackend() {
     if (this.embedded === false) {
       if (await this.portInUse()) throw new Error(`Port ${this.baseUrl.port || "80"} is in use, but its listener did not return a Baguette device list.`);
       return this.launch();
@@ -53749,12 +54287,14 @@ var Baguette = class {
   async launch() {
     let diagnostics = "";
     const host = this.baseUrl.hostname.replace(/^\[|\]$/g, "");
+    const frameworkId = await this.frameworkId();
     const child = await this.launchBackend(host, this.baseUrl.port || "80", this.lifecycle.signal);
     if (this.disposed) {
       child.kill("SIGTERM");
       throw new Error("The plugin server has closed.");
     }
     this.child = child;
+    this.launchedFrameworkId = frameworkId;
     let launchError;
     const exited = new AbortController();
     child.on("error", (error51) => {
@@ -53814,12 +54354,15 @@ var Baguette = class {
     return device2;
   }
   async definition(udid) {
-    await this.device(udid, true);
+    const listed = await this.device(udid, true);
     try {
       const payload = await this.json(`/simulators/${udid}/definition.json`);
       return definitionSchema.parse(payload);
     } catch (error51) {
       const diagnostic = getDefinitionDiagnostic(error51);
+      if (isTvOSRuntime(listed.runtime) && diagnostic?.stage === "profile_chrome_identifier" && diagnostic.failure === "missing") {
+        return this.tvosDefinition(udid, listed.name);
+      }
       if (diagnostic !== void 0) {
         diagnostic.deviceBefore = "Booted";
         const status = await this.status();
@@ -53830,6 +54373,23 @@ var Baguette = class {
       }
       throw error51;
     }
+  }
+  async tvosDefinition(udid, name) {
+    const path = `/simulators/${udid}/screenshot.png`;
+    const response3 = await fetch(new URL(path, this.baseUrl), {
+      redirect: "error",
+      signal: AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(1e4)])
+    });
+    if (!response3.ok || response3.headers.get("content-type")?.split(";", 1)[0] !== "image/png") {
+      throw new Error(`Baguette could not capture the tvOS simulator screen (HTTP ${response3.status}).`);
+    }
+    const bytes = Buffer.from(await response3.arrayBuffer());
+    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    if (bytes.length < 24 || bytes.length > 20 * 1024 * 1024 || !bytes.subarray(0, 8).equals(signature) || bytes.toString("ascii", 12, 16) !== "IHDR") {
+      throw new Error("Baguette returned an invalid tvOS simulator screenshot.");
+    }
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    return definitionSchema.parse({ identity: { udid, name, model: name }, screen: { rect: { width, height } } });
   }
   async changeDeviceState(udid, action2, timeout = 24e4) {
     udidSchema.parse(udid);
@@ -53843,7 +54403,17 @@ var Baguette = class {
       const signal = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(timeout)]);
       try {
         const inProgress = device2.state === (action2 === "boot" ? "Booting" : "ShuttingDown");
-        if (!inProgress) await this.json(`/simulators/${udid}/${action2}`, { method: "POST", signal }, timeout);
+        if (!inProgress) {
+          const requestStarted = performance.now();
+          const tvBoot = action2 === "boot" && isTvOSRuntime(device2.runtime);
+          try {
+            if (tvBoot) await this.bootTv(udid, signal);
+            else await this.json(`/simulators/${udid}/${action2}`, { method: "POST", signal }, timeout);
+          } finally {
+            if (action2 === "boot") recordSimulatorBoot("request", tvBoot ? "tvos" : "ios", performance.now() - requestStarted);
+          }
+        }
+        const readyStarted = performance.now();
         while (true) {
           signal.throwIfAborted();
           const status = await this.status(signal);
@@ -53852,6 +54422,7 @@ var Baguette = class {
           const current = status.devices.find((item) => item.udid === udid);
           if (!current) throw new SimulatorUnavailableError("This simulator is no longer available. Refresh the device list.");
           if (current.state === expected) {
+            if (action2 === "boot") recordSimulatorBoot("state_wait", isTvOSRuntime(device2.runtime) ? "tvos" : "ios", performance.now() - readyStarted);
             const target2 = { platform: "ios", id: udid, key: udid, state: current.state };
             if (action2 === "boot") {
               await this.resourceSaving?.apply(target2, signal);
@@ -54344,6 +54915,7 @@ function registerAndroidTools(server, android2, appUri, copyScreenshot, closeCpu
 }
 
 // packages/shared/src/ios-mirror-errors.ts
+var APPLE_TV_NO_TOUCH = "An Apple TV has no touchscreen. Use remote presses instead of touch.";
 var IosMirrorInputBusyError = class extends ExpectedOperationError {
   constructor() {
     super("invalid_input", "Another panel is currently touching this iPhone.");
@@ -54361,6 +54933,7 @@ import { setTimeout as delay7 } from "node:timers/promises";
 
 // packages/shared/src/ios-video.ts
 var encoded = external_exports.string().max(8 * 1024 * 1024);
+var streamClassSchema = external_exports.enum(["uhd-10bit", "uhd-8bit", "hd-10bit", "hd-8bit", "sd-10bit", "sd-8bit"]);
 var iosVideoBatchSchema = external_exports.object({
   generation: external_exports.number().int().nonnegative(),
   sequence: external_exports.number().int().nonnegative(),
@@ -54370,7 +54943,11 @@ var iosVideoBatchSchema = external_exports.object({
     width: external_exports.number().int().min(1).max(8192),
     height: external_exports.number().int().min(1).max(8192),
     codec: external_exports.string().regex(/^hvc1\.[ABC]?\d+\.[A-F0-9]+\.[LH]\d+(?:\.[A-F0-9]+)*$/),
-    description: encoded
+    description: encoded,
+    // 8 for SDR, 10 for the Main10 stream of a 4K HDR Apple TV; absent from older plugin servers.
+    bitDepth: external_exports.number().int().min(8).max(16).optional(),
+    // A bounded resolution and depth label, for example `uhd-10bit`.
+    streamClass: streamClassSchema.optional()
   }).optional(),
   frames: external_exports.array(external_exports.object({ sequence: external_exports.number().int().positive(), data: encoded, timestamp: external_exports.number().finite().nonnegative(), key: external_exports.boolean() })).max(8)
 });
@@ -54378,7 +54955,7 @@ var iosVideoBatchSchema = external_exports.object({
 // packages/core/src/ios-mirror-rpc.ts
 var id = external_exports.number().int().positive();
 var mirrorRequestSchema = external_exports.discriminatedUnion("method", [
-  external_exports.object({ id, method: external_exports.literal("open"), udid: external_exports.string().min(1).max(64) }),
+  external_exports.object({ id, method: external_exports.literal("open"), udid: external_exports.string().min(1).max(64), appleOs: external_exports.enum(["ios", "tvos"]).optional() }),
   external_exports.object({ id, method: external_exports.literal("read") }),
   external_exports.object({ id, method: external_exports.literal("reset") }),
   external_exports.object({ id, method: external_exports.literal("close") }),
@@ -54442,7 +55019,7 @@ async function startService() {
     starting = void 0;
   }
 }
-async function connectIosCapture(path, udid) {
+async function connectIosCapture(path, udid, appleOs2 = "ios") {
   const socket = await connect(path);
   socket.setEncoding("utf8");
   let incoming = "";
@@ -54510,7 +55087,7 @@ async function connectIosCapture(path, udid) {
     });
   };
   try {
-    await request({ method: "open", udid });
+    await request({ method: "open", udid, ...appleOs2 === "tvos" ? { appleOs: appleOs2 } : {} });
   } catch (error51) {
     socket.destroy();
     throw error51;
@@ -54537,7 +55114,7 @@ async function connectIosCapture(path, udid) {
     }
   };
 }
-async function openSharedIosCapture(udid) {
+async function openSharedIosCapture(udid, appleOs2 = "ios") {
   if (process.platform !== "darwin" || process.arch !== "arm64") throw new ExpectedOperationError("unsupported_platform", "Physical iOS mirroring requires an Apple Silicon Mac.");
   try {
     const socket = await connect(mirrorSocketPath);
@@ -54545,7 +55122,7 @@ async function openSharedIosCapture(udid) {
   } catch {
     await startService();
   }
-  return connectIosCapture(mirrorSocketPath, udid);
+  return connectIosCapture(mirrorSocketPath, udid, appleOs2);
 }
 
 // packages/core/src/ios-mirror.ts
@@ -54564,19 +55141,19 @@ var IosMirrorSessions = class {
     }, 1e4);
     this.expiry.unref();
   }
-  async open(udid) {
+  async open(udid, appleOs2 = "ios") {
     if (this.disposed) throw new ExpectedOperationError("session_closed", "The plugin server has closed.");
     if (this.sessions.size + this.opening >= 4) throw new ExpectedOperationError("resource_limit", "Too many physical device streams. Close another panel first.");
     this.opening++;
     try {
-      const capture = await this.openCapture(udid);
+      const capture = await (appleOs2 === "tvos" ? this.openCapture(udid, appleOs2) : this.openCapture(udid));
       if (this.disposed) {
         await capture.close();
         throw new ExpectedOperationError("session_closed", "The plugin server has closed.");
       }
       const bytes = randomBytes9(32);
       const id2 = bytes.toString("hex");
-      this.sessions.set(id2, { capture, udid, expires: Date.now() + 3e5, reading: false, inputting: false, closed: false });
+      this.sessions.set(id2, { capture, udid, appleOs: appleOs2, expires: Date.now() + 3e5, reading: false, inputting: false, closed: false });
       return id2;
     } finally {
       this.opening--;
@@ -54607,6 +55184,7 @@ var IosMirrorSessions = class {
   }
   async input(id2, messages, generation) {
     const session = this.session(id2);
+    if (session.appleOs === "tvos") throw new ExpectedOperationError("invalid_input", APPLE_TV_NO_TOUCH);
     if (session.generation !== generation) throw new ExpectedOperationError("device_unavailable", "Wait for a fresh physical iOS screen before sending input.");
     if (session.inputting) throw new ExpectedOperationError("resource_limit", "Physical iOS input is already pending.");
     session.inputting = true;
@@ -54796,7 +55374,7 @@ function registerIosMirrorTools(server, appUri, sessions = new IosMirrorSessions
   });
   K3(server, "mobile_ios_mirror_session", {
     title: "Mirror physical iOS device",
-    description: "Open an interactive HEVC screen stream for a connected, paired iPhone or iPad over USB or Wi-Fi. Supports pointer taps and drags.",
+    description: "Open an interactive HEVC screen stream for a connected, paired iPhone or iPad over USB or Wi-Fi, or an awake, network-paired Apple TV. Supports pointer taps and drags on iPhone and iPad; an Apple TV takes remote presses through the device tools instead.",
     inputSchema: { udid: external_exports.string().regex(/^[A-Fa-f0-9-]{8,64}$/) },
     annotations: annotations2,
     _meta: { ui: { resourceUri: appUri, visibility: ["app"] } }
@@ -54805,9 +55383,11 @@ function registerIosMirrorTools(server, appUri, sessions = new IosMirrorSessions
       context2.signal.throwIfAborted();
       const devices3 = await discover();
       const device2 = devices3.find((device3) => device3.udid === udid);
+      const appleOs2 = device2?.appleOs === "tvos" ? "tvos" : "ios";
+      if (device2 !== void 0 && device2.state !== "connected" && appleOs2 === "tvos") throw new ExpectedOperationError("device_unavailable", physicalUnavailableHint(device2) ?? "The Apple TV is asleep.");
       if (device2 === void 0 || device2.state !== "connected") throw new ExpectedOperationError("device_unavailable", "The physical iOS device is no longer connected.");
-      const bezel = await readBezel2(device2);
-      const id2 = await openRequestSession(context2.signal, () => sessions.open(udid), (id3) => sessions.closeSession(id3));
+      const bezel = appleOs2 === "tvos" ? void 0 : await readBezel2(device2);
+      const id2 = await openRequestSession(context2.signal, () => sessions.open(udid, appleOs2), (id3) => sessions.closeSession(id3));
       return { content: [{ type: "text", text: `Mirroring ${device2.name}.` }], structuredContent: { name: device2.name }, _meta: { bezel, sessionId: id2, frameUri: `ios-video://mobile-dev/${id2}/video` } };
     } catch (error51) {
       captureServerError(error51, "mobile_ios_mirror_session", { signal: context2.signal });
@@ -56178,7 +56758,8 @@ var StreamSessions = class {
     }
   }
   async connect(session) {
-    await this.baguette.device(session.udid, true);
+    const device2 = await this.baguette.device(session.udid, true);
+    session.runtime = device2.runtime;
     if (session.closed || this.disposed) return;
     const target2 = new URL(`/simulators/${session.udid}/stream?format=mjpeg`, this.baguette.baseUrl);
     target2.protocol = "ws:";
@@ -56357,6 +56938,9 @@ var StreamSessions = class {
     if (session.socket?.readyState !== import_websocket.default.OPEN || session.connecting || !session.frame) throw new ExpectedOperationError("device_unavailable", "The simulator stream is reconnecting.");
     const socket = session.socket;
     const validated = messages.map((message3) => streamMessageSchema.parse(message3));
+    if (isTvOSRuntime(session.runtime)) {
+      throw new ExpectedOperationError("unsupported_platform", "Use the TV remote for Apple TV input. Baguette HID input can crash the tvOS simulator.");
+    }
     const sent = session.input.then(() => {
       this.session(id2);
       if (session.socket !== socket || socket.readyState !== import_websocket.default.OPEN || session.connecting || !session.frame) throw new ExpectedOperationError("device_unavailable", "The simulator stream is reconnecting.");
@@ -56511,21 +57095,21 @@ function guarded2(handler) {
   };
 }
 var INSTRUCTIONS2 = "Use mobile_open_simulator before the first device launch or reuse the open panel. Use the Mobile Dev panel to show or control Android devices. Open a separate scrcpy window only if the user explicitly asks for one. When mobile_read_panel_context is available, read the panel's active device before targeting it. Use selected IDs with available device_* tools. Show devices in the panel menu. If targets are ambiguous, ask with mobile_choose_devices when it is available, otherwise in chat. Generate screen maps with mobile_generate_app_intel and show them with mobile_open_app_intel. For screen dependencies, find the ID with mobile_app_intel and pass it as appIntelScreen to mobile_open_app_intel. Use mobile_app_intel alone for file imports/importers or text answers. Before asking the user to capture or choose a TraceSift profile when no path exists yet, use mobile_tracesift_status and report any setup step. For local CPU or React profiles use mobile_analyze_profile and await the user's Investigate action. See the Mobile Dev skill.";
-function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), inline = true } = {}) {
+function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), placement = "inline" } = {}) {
   return {
-    inline,
+    placement,
     instructions: INSTRUCTIONS2,
     simulatorForeground: foregroundSimulatorPid,
     register: (server, shared) => registerPanel(server, shared, {
       baguette,
       copyScreenshot,
       resourceSaving,
-      inline,
+      placement,
       simulatorInput: simulatorInput ?? new SimulatorInputService((udid) => baguette.repairInput(udid))
     })
   };
 }
-function registerPanel(server, { android: android2, cpu, fps, drivers, page, showRecording, opened, reopenNotice }, { baguette, simulatorInput, copyScreenshot, resourceSaving, inline }) {
+function registerPanel(server, { android: android2, cpu, fps, drivers, page, showRecording, opened, reopenNotice }, { baguette, simulatorInput, copyScreenshot, resourceSaving, placement }) {
   const streams = new StreamSessions(baguette);
   const closeIosMirror = registerIosMirrorTools(server, APP_URI);
   const closeInspection = registerInspectionTools(server, baguette, android2);
@@ -56537,7 +57121,8 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
   const closeDeviceSettings = registerDeviceSettingsTools(server, baguette, android2);
   registerResourceSavingTools(server, baguette, android2, resourceSaving);
   registerPanelAppControlTools(server, drivers);
-  if (inline) registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+  if (placement !== "browser") registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+  const availableDisplayModes = panelDisplayModes(placement === "sidebar");
   const readApp = async (uri2) => {
     const content = await page();
     return { contents: [{
@@ -56546,12 +57131,13 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
       text: uri2.href.endsWith("/workspace.html") ? content.replace('data-view="panel"', 'data-view="workspace"').replace('data-layout="stacked"', 'data-layout="split"') : content,
       _meta: {
         ui: { permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
-        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] }
+        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes }
       }
     }] };
   };
   const automaticRepairs = /* @__PURE__ */ new Map();
-  async function panelInputStatus(udid) {
+  async function panelInputStatus(udid, runtime) {
+    if (isTvOSRuntime(runtime)) return { inputStatus: { state: "ready" } };
     const inputStatus = await simulatorInput.status(udid, { fresh: true });
     if (inputStatus.state !== "blocked") return { inputStatus };
     const previous = automaticRepairs.get(udid);
@@ -56637,7 +57223,7 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
       outputSchema: { ...statusOutput, panelTarget: panelTargetSchema, browserPanel: browserPanelOutput },
       annotations: write9
     };
-    if (inline === false) {
+    if (placement === "browser") {
       server.registerTool(name, { ...definition, _meta: { [PANEL_PAGE_META]: { resourceUri: config2.resourceUri } } }, openPanel(name, config2.defaults, config2.startBackend));
       return;
     }
@@ -56765,9 +57351,10 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
     _meta: { ui: { resourceUri: APP_URI, visibility: ["app"] } }
   }, guarded2(async ({ udid, fps: fps2 }, context2) => {
     context2.signal.throwIfAborted();
+    const device2 = await baguette.device(udid, true);
     const definition = await baguette.definition(udid);
     const bezel = await readBezel(baguette, udid, definition.screen);
-    const { inputStatus, inputRepairMessage } = await panelInputStatus(udid);
+    const { inputStatus, inputRepairMessage } = await panelInputStatus(udid, device2.runtime);
     const sessionId5 = await openRequestSession(context2.signal, () => streams.open(udid, fps2), (id2) => streams.closeSession(id2));
     return {
       ...result3({ udid, definition, fps: fps2, inputStatus, ...inputRepairMessage ? { inputRepairMessage } : {} }, `Stream ready for ${definition.identity.name}.`),
@@ -59196,7 +59783,7 @@ if (pinned !== void 0) {
   usePanelRuntime(download2.ensure);
 }
 await runStdioServer({
-  panel: createPanel({ inline: false }),
+  panel: createPanel({ placement: "browser" }),
   features: [
     agentDeviceTools(readAgentDeviceCatalog()),
     browserPanel({
@@ -59243,4 +59830,4 @@ content-type/index.js:
    *)
 */
 
-//# debugId=8f98b393-f9f5-5238-b9cb-ed438c585d46
+//# debugId=5bab54b7-694c-5c08-993d-810ff97860e1

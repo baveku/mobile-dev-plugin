@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="1f01d0ce-18a9-582a-8fad-4199d6301a0a")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="6e7554fd-a747-560f-b521-adbdb08bc3ad")}catch(e){}}();
 import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 import {
   ExpectedOperationError,
@@ -27,10 +27,10 @@ import {
   telemetryHost,
   withIsolationScope,
   wrapMcpServerWithSentry
-} from "./chunk-FKOO5POE.mjs";
+} from "./chunk-NY5KX2X5.mjs";
 import {
   external_exports
-} from "./chunk-YQTRFH5T.mjs";
+} from "./chunk-XNFZXEAK.mjs";
 import {
   __commonJS,
   __require,
@@ -4369,6 +4369,11 @@ function recordResourceSaving(platform2, enabled, outcome, duration2) {
   public_api_exports.count("resource_saving.apply", 1, { attributes });
   public_api_exports.distribution("resource_saving.duration", duration2, { unit: "millisecond", attributes });
 }
+function recordSimulatorBoot(phase, runtime2, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "simulator", device_platform: "ios", device_kind: "simulator", runtime: runtime2, phase };
+  public_api_exports.distribution("simulator.boot.duration", duration2, { unit: "millisecond", attributes });
+}
 function recordBrowserPanelSessions(active) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   public_api_exports.gauge("browser_panel.sessions", active, { attributes: { component: "server" } });
@@ -4389,6 +4394,11 @@ function recordBaguetteDiscoveryTime(operation, duration2) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "server", operation };
   public_api_exports.distribution("baguette.runtime.command.duration", duration2, { unit: "millisecond", attributes });
+}
+function recordBaguetteFrameworkRestart(outcome) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", outcome };
+  public_api_exports.count("baguette.framework_restart", 1, { attributes });
 }
 function recordIosHitchOperation(operation, outcome, duration2) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
@@ -4740,6 +4750,18 @@ async function closeServerTelemetry() {
     await closeHttpRuntime();
   }
 }
+function recordTestingRemotePress(outcome, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  public_api_exports.count("testing.remote.press.samples", 1, { attributes });
+  public_api_exports.distribution("testing.remote.press.duration", Math.max(0, duration2), { unit: "millisecond", attributes });
+}
+function recordTestingPressUntilFocused(outcome, presses) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  public_api_exports.count("testing.press_until_focused.samples", 1, { attributes });
+  public_api_exports.distribution("testing.press_until_focused.presses", presses, { attributes });
+}
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -4775,10 +4797,12 @@ export {
   setAndroidStartupDiagnostic,
   androidDeviceState,
   recordResourceSaving,
+  recordSimulatorBoot,
   recordBrowserPanelSessions,
   recordBrowserPanelContext,
   recordPanelRuntime,
   recordBaguetteDiscoveryTime,
+  recordBaguetteFrameworkRestart,
   recordIosHitchOperation,
   recordAppStorageOperation,
   recordAppIntelOperation,
@@ -4806,10 +4830,12 @@ export {
   setServerTelemetryHost,
   installTracePropagation,
   closeServerTelemetry,
+  recordTestingRemotePress,
+  recordTestingPressUntilFocused,
   normalizeAppFlowScreenLimit,
   resolveAppFlowStart,
   requiresDecisionProvider,
   import_websocket
 };
 
-//# debugId=1f01d0ce-18a9-582a-8fad-4199d6301a0a
+//# debugId=6e7554fd-a747-560f-b521-adbdb08bc3ad
