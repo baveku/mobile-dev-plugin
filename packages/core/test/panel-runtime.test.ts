@@ -79,6 +79,7 @@ test("the runtime downloads once, verifies, and is shared by later servers", asy
   assert.deepEqual(await readdir(data), [`1.2.3-${release.sha256.slice(0, 12)}`]);
   usePanelRuntime(first.ensure);
   assert.equal(await panelRuntimePath("serve-emu/src/cli.mjs"), join(root, "serve-emu/src/cli.mjs"));
+  assert.equal(await panelRuntimePath("ios-mirror/darwin-arm64.node"), join(root, "ios-mirror/darwin-arm64.node"));
   const e2e = await panelRuntimePath("e2e");
   assert.equal(e2e, join(root, "e2e"));
 });

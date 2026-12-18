@@ -20,7 +20,23 @@ const ios = z.enum(["iOS", "tvOS"]);
 const success = z.literal("success");
 const number = z.number();
 const olderXcode = "Physical iOS discovery requires Xcode 27 or later. The selected Xcode's devicectl is older; iOS simulators still work.";
-const hardware = z.object({ udid: text, marketingName: text, productType: text, reality: physical, platform: ios });
+// devicectl jsonVersion 6 replaced reality/platform with fidelity/osPlatform when deprecated fields are omitted.
+const hardware = z.object({
+  udid: text,
+  marketingName: text,
+  productType: text,
+  reality: physical.optional(),
+  fidelity: physical.optional(),
+  platform: ios.optional(),
+  osPlatform: ios.optional(),
+}).superRefine((value, context) => {
+  if ((value.fidelity ?? value.reality) === undefined) {
+    context.addIssue({ code: "custom", path: ["fidelity"], message: 'Expected "physical" in fidelity or reality.' });
+  }
+  if ((value.osPlatform ?? value.platform) === undefined) {
+    context.addIssue({ code: "custom", path: ["osPlatform"], message: 'Expected "iOS" or "tvOS" in osPlatform or platform.' });
+  }
+});
 const state = z.object({ name: text });
 const osVersionNumber = z.object({ stringValue: text });
 const software = z.object({ osVersionNumber });
@@ -38,6 +54,10 @@ const versioned = z.object({ info: z.object({ jsonVersion: number }) });
 function rejectsDiscoveryOptions(error: unknown) {
   if (error === null || typeof error !== "object" || !("stderr" in error) || typeof error.stderr !== "string") return false;
   return /^Error: Unknown option '--/m.test(error.stderr);
+}
+
+function hardwarePlatform(value: z.infer<typeof hardware>) {
+  return value.osPlatform ?? value.platform;
 }
 
 function normalizedUdid(udid: string) {
@@ -70,7 +90,7 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
     const detail = z.prettifyError(parsed.error);
     throw new Error(`devicectl returned unsupported device discovery JSON. ${detail}`);
   }
-  const knownDevices = parsed.data.result.devices.filter(({ properties }) => appleTv || properties.hardware.platform !== "tvOS");
+  const knownDevices = parsed.data.result.devices.filter(({ properties }) => appleTv || hardwarePlatform(properties.hardware) !== "tvOS");
   if (knownDevices.length === 0) return [];
   const connections = await listConnections();
   signal?.throwIfAborted();
@@ -81,7 +101,7 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
   }
   return knownDevices.map(({ identifier, properties }) => {
     const udid = normalizedUdid(properties.hardware.udid);
-    const tvos = properties.hardware.platform === "tvOS";
+    const tvos = hardwarePlatform(properties.hardware) === "tvOS";
     // An Apple TV has no USB pairing: it is only ever reached through CoreDevice over the network.
     const transport = tvos ? undefined : transports.get(udid);
     const { connection } = properties;

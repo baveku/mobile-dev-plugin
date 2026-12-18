@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import type { IosVideoBatch, StreamClass } from "@mobile-dev/shared/ios-video.ts";
+import { panelRuntimePath } from "./panel-runtime.ts";
 
 export type NativeConfiguration = { revision: number; width: number; height: number; codec: string; description: Buffer; bitDepth?: number; streamClass?: StreamClass };
 export type AppleOs = "ios" | "tvos";
@@ -19,14 +20,15 @@ type NativeAddon = {
 };
 let addon: NativeAddon | undefined;
 
-function nativeAddon(): NativeAddon {
+async function nativeAddon(): Promise<NativeAddon> {
   if (process.platform !== "darwin" || process.arch !== "arm64") throw new ExpectedOperationError("unsupported_platform", "Physical iOS device support requires an Apple Silicon Mac.");
   if (addon === undefined) {
-    // Bundles, and the chunks they split into, sit in dist/ beside the addon.
+    // Bundles, and the chunks they split into, sit in dist/ beside the addon or use the downloaded panel runtime.
     const bundled = import.meta.url.endsWith(".mjs");
-    const root = bundled ? "./ios-mirror/" : "../../native/vendor/ios-mirror/";
-    const url = new URL(`${root}darwin-arm64.node`, import.meta.url);
-    const path = fileURLToPath(url);
+    const path = bundled
+      ? await panelRuntimePath("ios-mirror/darwin-arm64.node")
+      : fileURLToPath(new URL("../../native/vendor/ios-mirror/darwin-arm64.node", import.meta.url));
+    if (addon !== undefined) return addon;
     if (existsSync(path) === false) throw new Error("The physical iOS capture addon is missing. Run npm run rebuild:ios-mirror and rebuild the plugin.");
     const require = createRequire(import.meta.url);
     const loaded: NativeAddon = require(path);
@@ -36,13 +38,13 @@ function nativeAddon(): NativeAddon {
 }
 
 export async function openNativeIosCapture(udid: string, appleOs: AppleOs = "ios"): Promise<NativeCapture> {
-  const loaded = nativeAddon();
+  const loaded = await nativeAddon();
   loaded.initializeTelemetry();
   // An Apple TV is never on usbmuxd: the addon opens it through network pairing instead.
   return loaded.openDevice(udid, { appleOs, ...(process.env.MOBILE_DEV_TVOS_PAIRING_DIR ? { pairingDirectory: process.env.MOBILE_DEV_TVOS_PAIRING_DIR } : {}) });
 }
 
 export async function listNativeIosConnections(): Promise<NativeIosConnection[]> {
-  const loaded = nativeAddon();
+  const loaded = await nativeAddon();
   return loaded.listDeviceConnections();
 }

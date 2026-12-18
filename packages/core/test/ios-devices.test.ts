@@ -245,3 +245,53 @@ test("a physical Apple TV is filtered out of discovery unless the opt-in flag is
     if (saved === undefined) delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; else process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = saved;
   }
 });
+
+function deviceV6(osPlatform = "iOS", fidelity = "physical") {
+  return {
+    identifier: coreDeviceId,
+    properties: {
+      hardware: { udid, marketingName: "iPhone 17 Pro", productType: "iPhone18,1", fidelity, osPlatform },
+      state: { name: "Test iPhone" }, software: { osVersionNumber: { components: [27, 3, 0, 0, 0], originalComponentsCount: 2, stringValue: "27.3" } },
+      connection: { state: "disconnected", transportType: "localNetwork", pairingState: "paired" },
+    },
+  };
+}
+
+test("discovery supports devicectl jsonVersion 6 fidelity and osPlatform fields", async () => {
+  const saved = process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+  try {
+    delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+    const iphonePayload = response([deviceV6()], 6);
+    const devices = await listIosDevices(undefined, async () => iphonePayload, async () => [{ udid, transportType: "wired" }]);
+    assert.deepEqual(devices, [{ udid, coreDeviceId, name: "Test iPhone", model: "iPhone 17 Pro", productType: "iPhone18,1",
+      state: "connected", runtime: "iOS 27.3", platform: "ios", kind: "physical", transportType: "wired", pairingState: "paired" }]);
+
+    const tvPayload = response([deviceV6("tvOS")], 6);
+    assert.deepEqual(await listIosDevices(undefined, async () => tvPayload, async () => []), []);
+
+    process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+    const shownTv = await listIosDevices(undefined, async () => tvPayload, async () => []);
+    assert.equal(shownTv.length, 1);
+    assert.equal(shownTv[0]!.appleOs, "tvos");
+    assert.equal(shownTv[0]!.runtime, "tvOS 27.3");
+
+    const virtualDevice = response([deviceV6("iOS", "virtual")], 6);
+    await assert.rejects(listIosDevices(undefined, async () => virtualDevice), /properties\.hardware\.fidelity/);
+
+    const watchDevice = response([deviceV6("watchOS", "physical")], 6);
+    await assert.rejects(listIosDevices(undefined, async () => watchDevice), /properties\.hardware\.osPlatform/);
+
+    const missingFields = deviceV6();
+    Reflect.deleteProperty(missingFields.properties.hardware, "fidelity");
+    Reflect.deleteProperty(missingFields.properties.hardware, "osPlatform");
+    await assert.rejects(listIosDevices(undefined, async () => response([missingFields], 6)), error => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /unsupported device discovery JSON/);
+      assert.match(error.message, /properties\.hardware\.fidelity/);
+      assert.match(error.message, /properties\.hardware\.osPlatform/);
+      return true;
+    });
+  } finally {
+    if (saved === undefined) delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; else process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = saved;
+  }
+});

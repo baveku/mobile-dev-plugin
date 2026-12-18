@@ -15,7 +15,7 @@ import { captureServerError, recordPanelRuntime } from "./telemetry.ts";
 
 /** The parts in the downloadable runtime, as laid out in dist/. */
 export const PANEL_RUNTIME_PARTS = ["baguette", "serve-emu", "ios-mirror", "ios-mirror-service.mjs", "resource-saving", "e2e"] as const;
-export type PanelRuntimeFile = "baguette/Baguette" | "serve-emu/src/cli.mjs" | "ios-mirror-service.mjs" | "resource-saving/simslim" | "resource-saving/avdslim" | "e2e";
+export type PanelRuntimeFile = "baguette/Baguette" | "serve-emu/src/cli.mjs" | "ios-mirror/darwin-arm64.node" | "ios-mirror-service.mjs" | "resource-saving/simslim" | "resource-saving/avdslim" | "e2e";
 const E2E_CLI = "e2e/node_modules/e2e/dist/cli/bin.js";
 
 // Bundled, this module is server.mjs or a chunk in dist/, beside the parts.
