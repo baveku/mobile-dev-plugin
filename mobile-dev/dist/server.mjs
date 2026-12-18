@@ -4,8 +4,8 @@
 
 // apps/antigravity/server/index.ts
 if (process.env.MOBILE_DEV_SERVER_WORKER === "1" || process.env.MOBILE_DEV_SIDECAR_STANDALONE === "1" || process.env.MOBILE_DEV_NO_SUPERVISOR === "1") {
-  await import("./instrument-JNNDRRSW.mjs");
-  await import("./server-QAQZB3QQ.mjs");
+  await import("./instrument-SCRNRQAH.mjs");
+  await import("./server-BSRNHMGK.mjs");
 } else {
   const { runHotReloadSupervisor } = await import("./supervisor-XX6DWEON.mjs");
   await runHotReloadSupervisor(import.meta.url);

@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="5bab54b7-694c-5c08-993d-810ff97860e1")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="63ec1f5b-4344-5455-8ce9-fdd5a1360510")}catch(e){}}();
 import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 import {
   appIntelQueryInput,
@@ -69,7 +69,7 @@ import {
   touchInputSchema,
   udidSchema,
   withDeviceAppsDiagnostic
-} from "./chunk-3H3TACPI.mjs";
+} from "./chunk-MMXR24MV.mjs";
 import "./chunk-AV7EIOVC.mjs";
 import {
   ANALYTICS_ENGAGE_URL,
@@ -98,7 +98,7 @@ import {
   resolveTelemetryEnvironment,
   setDiscoveryCommandDiagnostic,
   telemetryHost
-} from "./chunk-NY5KX2X5.mjs";
+} from "./chunk-ECBXXU6Q.mjs";
 import {
   $ZodObject,
   $ZodType,
@@ -35959,8 +35959,8 @@ async function bootAndroidEmulator(options, launch = spawn) {
 }
 
 // packages/core/src/native-logs.ts
-import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
-import { promisify as promisify2 } from "node:util";
+import { execFile as execFile3, spawn as spawn2 } from "node:child_process";
+import { promisify as promisify3 } from "node:util";
 import { StringDecoder } from "node:string_decoder";
 import { setTimeout as delay2 } from "node:timers/promises";
 
@@ -36182,13 +36182,13 @@ function parseMetroEvent(event) {
 }
 
 // packages/core/src/physical-ios-logs.ts
-import { access as access2 } from "node:fs/promises";
-import { constants as constants2 } from "node:fs";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { access as access3 } from "node:fs/promises";
+import { constants as constants3 } from "node:fs";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/core/src/ios-devices.ts
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { execFile as execFile2 } from "node:child_process";
+import { promisify as promisify2 } from "node:util";
 
 // packages/shared/src/ios-devices.ts
 var text = external_exports.string();
@@ -36232,15 +36232,241 @@ function physicalUnavailableHint(device2) {
 // packages/core/src/ios-native-capture.ts
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+
+// packages/core/src/panel-runtime.ts
+import { createHash as createHash2, randomBytes } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { access as access2, constants as constants2, lstat, mkdir, readdir, readFile as readFile2, rename, rm, stat as stat2, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { homedir as homedir2 } from "node:os";
+import { join as join2 } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+var PANEL_RUNTIME_PARTS = ["baguette", "serve-emu", "ios-mirror", "ios-mirror-service.mjs", "resource-saving", "e2e"];
+var E2E_CLI = "e2e/node_modules/e2e/dist/cli/bin.js";
+var locate = async () => fileURLToPath(new URL("./", import.meta.url));
+async function panelRuntimePath(file3) {
+  return join2(await locate(), file3);
+}
+function usePanelRuntime(root) {
+  locate = root;
+}
+var panelRuntimeReleaseSchema = external_exports.object({
+  version: external_exports.string().regex(/^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?$/),
+  url: external_exports.string().url().refine((url2) => /^(?:https|file):/.test(url2), "The runtime must come from https or a local file."),
+  sha256: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  bytes: external_exports.number().int().positive()
+});
+var PanelRuntimeUnavailableError = class extends ExpectedOperationError {
+  constructor(detail, testingOnly) {
+    const runtime = testingOnly ? "Testing Studio runtime" : "device and testing runtime";
+    super("download_failed", `Mobile Dev could not install its ${runtime}: ${detail} Check the internet connection, then try again.`);
+  }
+};
+var RuntimeFailure = class extends Error {
+  reason;
+  constructor(reason, message3) {
+    super(message3);
+    this.reason = reason;
+  }
+};
+var DOWNLOAD_TIMEOUT_MS = 10 * 6e4;
+var STALE_MS = 60 * 6e4;
+var installed = /^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?-[0-9a-f]{12}$/;
+var run = promisify(execFile);
+function panelRuntimeDirectory(env = process.env, folder = "panel-runtime") {
+  const data = env.CLAUDE_PLUGIN_DATA || env.PLUGIN_DATA;
+  if (folder === "panel-runtime" && data) return join2(data, "panel-runtime");
+  const cache = process.platform === "win32" ? env.LOCALAPPDATA || join2(homedir2(), "AppData", "Local") : join2(homedir2(), "Library", "Caches");
+  return join2(cache, "mobile-dev", folder);
+}
+function downloadedPanelRuntime(release, directory2 = panelRuntimeDirectory(), testingOnly = false) {
+  const target2 = join2(directory2, `${release.version}-${release.sha256.slice(0, 12)}`);
+  let ready;
+  const progress = { phase: "idle", received: 0, total: release.bytes };
+  function ensure() {
+    if (ready) return ready;
+    progress.phase = "checking";
+    progress.received = 0;
+    delete progress.message;
+    ready = prepare(release, directory2, target2, testingOnly, progress).then((root) => {
+      progress.phase = "ready";
+      return root;
+    }, (error51) => {
+      progress.phase = "failed";
+      progress.message = errorText(error51);
+      ready = void 0;
+      throw error51;
+    });
+    return ready;
+  }
+  return { target: target2, ensure, progress };
+}
+async function prepare(release, directory2, target2, testingOnly, progress) {
+  const startedAt = performance.now();
+  const runtime = testingOnly ? "testing" : "panel";
+  if (await complete(target2, release, testingOnly)) {
+    recordPanelRuntime(runtime, "cached", performance.now() - startedAt);
+    return target2;
+  }
+  try {
+    await install(release, directory2, target2, testingOnly, progress);
+  } catch (error51) {
+    const failure3 = error51 instanceof RuntimeFailure ? error51 : new RuntimeFailure("filesystem", errorText(error51));
+    recordPanelRuntime(runtime, "failed", performance.now() - startedAt, void 0, failure3.reason);
+    if (failure3.reason !== "network" && failure3.reason !== "http") captureServerError(failure3, "panel_runtime.prepare", { tags: { panel_runtime_failure: failure3.reason } });
+    throw new PanelRuntimeUnavailableError(failure3.message, testingOnly);
+  }
+  recordPanelRuntime(runtime, "downloaded", performance.now() - startedAt, release.bytes);
+  void removeOtherVersions(directory2, target2).catch(() => {
+  });
+  return target2;
+}
+async function install(release, directory2, target2, testingOnly, progress) {
+  const suffix = randomBytes(6).toString("hex");
+  const archive = join2(directory2, `.download-${suffix}.tar.gz`);
+  const staging = join2(directory2, `.staging-${suffix}`);
+  try {
+    await mkdir(directory2, { recursive: true });
+    progress.phase = "downloading";
+    const url2 = new URL(release.url);
+    await download(url2, archive, release, progress);
+    progress.phase = "installing";
+    await extract(archive, staging, testingOnly);
+    await writeFile(join2(staging, "panel-runtime.json"), JSON.stringify(release) + "\n");
+    try {
+      await rename(staging, target2);
+    } catch (error51) {
+      if (await complete(target2, release, testingOnly) === false) throw error51;
+    }
+  } finally {
+    await rm(archive, { force: true });
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+async function complete(target2, release, testingOnly) {
+  try {
+    const marker2 = JSON.parse(await readFile2(join2(target2, "panel-runtime.json"), "utf8"));
+    if (typeof marker2 !== "object" || marker2 === null || ("sha256" in marker2 && marker2.sha256 === release.sha256) === false) return false;
+    const e2eCli = join2(target2, E2E_CLI);
+    await access2(e2eCli);
+    if (testingOnly) return true;
+    await access2(join2(target2, "baguette/Baguette"), constants2.X_OK);
+    for (const name of ["simslim", "avdslim"]) {
+      const executable3 = join2(target2, "resource-saving", name);
+      await access2(executable3, constants2.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function download(url2, destination, release, progress) {
+  let body;
+  if (url2.protocol === "file:") body = createReadStream(fileURLToPath(url2));
+  else {
+    let response3;
+    try {
+      response3 = await fetch(url2, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    } catch (error51) {
+      throw new RuntimeFailure("network", `the download did not complete (${errorText(error51)}).`);
+    }
+    if (response3.ok === false || response3.body === null) throw new RuntimeFailure("http", `the release returned HTTP ${response3.status}.`);
+    body = Readable.fromWeb(response3.body);
+  }
+  const hash3 = createHash2("sha256");
+  let size = 0;
+  const measure = new Transform({
+    transform(chunk, _encoding, callback) {
+      size += chunk.byteLength;
+      if (size > release.bytes) return callback(new RuntimeFailure("checksum", "the archive is larger than the release it pins."));
+      progress.received = size;
+      hash3.update(chunk);
+      callback(null, chunk);
+    }
+  });
+  try {
+    await pipeline(body, measure, createWriteStream(destination, { flags: "wx", mode: 384 }));
+  } catch (error51) {
+    if (error51 instanceof RuntimeFailure) throw error51;
+    throw new RuntimeFailure(url2.protocol === "file:" ? "filesystem" : "network", `the download did not complete (${errorText(error51)}).`);
+  }
+  if (size !== release.bytes || hash3.digest("hex") !== release.sha256) throw new RuntimeFailure("checksum", "the archive does not match the release it pins.");
+}
+async function extract(archive, staging, testingOnly) {
+  const parts = testingOnly ? ["e2e"] : PANEL_RUNTIME_PARTS;
+  const tar = process.platform === "win32" ? "tar.exe" : "/usr/bin/tar";
+  const { stdout } = await run(tar, ["-tzf", archive], { maxBuffer: 16 * 1024 * 1024 }).catch((error51) => {
+    throw new RuntimeFailure("archive", `the archive could not be read (${errorText(error51)}).`);
+  });
+  for (const member of stdout.split(/\r?\n/).filter(Boolean)) {
+    const segments = member.replace(/^\.\//, "").split("/");
+    if (/[\\:]/.test(member) || member.startsWith("/") || segments.includes("..") || parts.includes(segments[0]) === false) {
+      throw new RuntimeFailure("archive", "the archive holds files outside the device runtime.");
+    }
+  }
+  await mkdir(staging);
+  await run(tar, ["-xzf", archive, "-C", staging, "--no-same-owner"]).catch((error51) => {
+    throw new RuntimeFailure("archive", `the archive could not be extracted (${errorText(error51)}).`);
+  });
+  await assertPlainFiles(staging);
+  for (const part of parts) {
+    await access2(join2(staging, part)).catch(() => {
+      throw new RuntimeFailure("archive", `the archive is missing ${part}.`);
+    });
+  }
+  const e2eCli = join2(staging, E2E_CLI);
+  await access2(e2eCli).catch(() => {
+    throw new RuntimeFailure("archive", "the archive is missing the Testing Studio runner.");
+  });
+  if (testingOnly) return;
+  await access2(join2(staging, "baguette/Baguette"), constants2.X_OK).catch(() => {
+    throw new RuntimeFailure("archive", "the simulator backend in the archive is not executable.");
+  });
+  for (const name of ["simslim", "avdslim"]) {
+    const executable3 = join2(staging, "resource-saving", name);
+    await access2(executable3, constants2.X_OK).catch(() => {
+      throw new RuntimeFailure("archive", "a resource optimizer in the archive is not executable.");
+    });
+  }
+}
+async function assertPlainFiles(directory2) {
+  for (const entry2 of await readdir(directory2, { withFileTypes: true })) {
+    const path = join2(directory2, entry2.name);
+    const stats = await lstat(path);
+    if (stats.isDirectory()) await assertPlainFiles(path);
+    else if (stats.isFile() === false) throw new RuntimeFailure("archive", "the archive holds links or special files.");
+  }
+}
+async function removeOtherVersions(directory2, keep) {
+  const entries = await readdir(directory2);
+  const versions = [];
+  for (const name of entries) {
+    const path = join2(directory2, name);
+    const mtimeMs = await stat2(path).then((stats) => stats.mtimeMs, () => void 0);
+    if (mtimeMs === void 0) continue;
+    if (name.startsWith(".download-") || name.startsWith(".staging-")) {
+      if (Date.now() - mtimeMs > STALE_MS) await rm(path, { recursive: true, force: true });
+    } else if (installed.test(name) && path !== keep) versions.push({ path, modified: mtimeMs });
+  }
+  versions.sort((a, b) => b.modified - a.modified);
+  for (const { path } of versions.slice(1)) await rm(path, { recursive: true, force: true });
+}
+function errorText(error51) {
+  return error51 instanceof Error ? error51.message : String(error51);
+}
+
+// packages/core/src/ios-native-capture.ts
 var addon;
-function nativeAddon() {
+async function nativeAddon() {
   if (process.platform !== "darwin" || process.arch !== "arm64") throw new ExpectedOperationError("unsupported_platform", "Physical iOS device support requires an Apple Silicon Mac.");
   if (addon === void 0) {
     const bundled = import.meta.url.endsWith(".mjs");
-    const root = bundled ? "./ios-mirror/" : "../../native/vendor/ios-mirror/";
-    const url2 = new URL(`${root}darwin-arm64.node`, import.meta.url);
-    const path = fileURLToPath(url2);
+    const path = bundled ? await panelRuntimePath("ios-mirror/darwin-arm64.node") : fileURLToPath2(new URL("../../native/vendor/ios-mirror/darwin-arm64.node", import.meta.url));
+    if (addon !== void 0) return addon;
     if (existsSync(path) === false) throw new Error("The physical iOS capture addon is missing. Run npm run rebuild:ios-mirror and rebuild the plugin.");
     const require2 = createRequire(import.meta.url);
     const loaded = require2(path);
@@ -36249,7 +36475,7 @@ function nativeAddon() {
   return addon;
 }
 async function listNativeIosConnections() {
-  const loaded = nativeAddon();
+  const loaded = await nativeAddon();
   return loaded.listDeviceConnections();
 }
 
@@ -36264,7 +36490,7 @@ function assertPhysicalAppleTvEnabled(env = process.env) {
 }
 
 // packages/core/src/ios-devices.ts
-var execute = promisify(execFile);
+var execute = promisify2(execFile2);
 var text2 = external_exports.string();
 var identifier2 = external_exports.uuid();
 var physical = external_exports.literal("physical");
@@ -36272,7 +36498,22 @@ var ios = external_exports.enum(["iOS", "tvOS"]);
 var success2 = external_exports.literal("success");
 var number5 = external_exports.number();
 var olderXcode = "Physical iOS discovery requires Xcode 27 or later. The selected Xcode's devicectl is older; iOS simulators still work.";
-var hardware = external_exports.object({ udid: text2, marketingName: text2, productType: text2, reality: physical, platform: ios });
+var hardware = external_exports.object({
+  udid: text2,
+  marketingName: text2,
+  productType: text2,
+  reality: physical.optional(),
+  fidelity: physical.optional(),
+  platform: ios.optional(),
+  osPlatform: ios.optional()
+}).superRefine((value, context2) => {
+  if ((value.fidelity ?? value.reality) === void 0) {
+    context2.addIssue({ code: "custom", path: ["fidelity"], message: 'Expected "physical" in fidelity or reality.' });
+  }
+  if ((value.osPlatform ?? value.platform) === void 0) {
+    context2.addIssue({ code: "custom", path: ["osPlatform"], message: 'Expected "iOS" or "tvOS" in osPlatform or platform.' });
+  }
+});
 var state = external_exports.object({ name: text2 });
 var osVersionNumber = external_exports.object({ stringValue: text2 });
 var software = external_exports.object({ osVersionNumber });
@@ -36288,6 +36529,9 @@ var versioned = external_exports.object({ info: external_exports.object({ jsonVe
 function rejectsDiscoveryOptions(error51) {
   if (error51 === null || typeof error51 !== "object" || !("stderr" in error51) || typeof error51.stderr !== "string") return false;
   return /^Error: Unknown option '--/m.test(error51.stderr);
+}
+function hardwarePlatform(value) {
+  return value.osPlatform ?? value.platform;
 }
 function normalizedUdid(udid) {
   const compact = udid.replaceAll("-", "");
@@ -36332,7 +36576,7 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
     const detail = external_exports.prettifyError(parsed.error);
     throw new Error(`devicectl returned unsupported device discovery JSON. ${detail}`);
   }
-  const knownDevices = parsed.data.result.devices.filter(({ properties: properties2 }) => appleTv || properties2.hardware.platform !== "tvOS");
+  const knownDevices = parsed.data.result.devices.filter(({ properties: properties2 }) => appleTv || hardwarePlatform(properties2.hardware) !== "tvOS");
   if (knownDevices.length === 0) return [];
   const connections = await listConnections();
   signal?.throwIfAborted();
@@ -36343,7 +36587,7 @@ async function listIosDevices(signal, run5 = process.platform === "win32" ? void
   }
   return knownDevices.map(({ identifier: identifier3, properties: properties2 }) => {
     const udid = normalizedUdid(properties2.hardware.udid);
-    const tvos = properties2.hardware.platform === "tvOS";
+    const tvos = hardwarePlatform(properties2.hardware) === "tvOS";
     const transport = tvos ? void 0 : transports.get(udid);
     const { connection: connection2 } = properties2;
     const paired = connection2.pairingState === "paired";
@@ -36411,9 +36655,9 @@ async function physicalIosLogDevice(udid, discover = listIosDevices, signal) {
 async function physicalIosLogCommand(target2, signal, discover = listIosDevices, helper = new URL("./ios-logs/mobile-dev-ios-logs", import.meta.url)) {
   if (process.platform !== "darwin") throw new ExpectedOperationError("unsupported_platform", "Physical iOS logs require macOS.");
   const device2 = await physicalIosLogDevice(target2.deviceId, discover, signal);
-  const command3 = fileURLToPath2(helper);
+  const command3 = fileURLToPath3(helper);
   try {
-    await access2(command3, constants2.X_OK);
+    await access3(command3, constants3.X_OK);
   } catch {
     throw new Error("The bundled physical iOS log reader is missing. Rebuild and package the plugin.");
   }
@@ -36425,7 +36669,7 @@ async function physicalIosLogCommand(target2, signal, discover = listIosDevices,
 }
 
 // packages/core/src/native-logs.ts
-var execute2 = promisify2(execFile2);
+var execute2 = promisify3(execFile3);
 var adbPath = () => sdkToolPath("adb");
 async function listAndroidLogDevices() {
   const { stdout } = await execute2(await adbPath(), ["devices", "-l"], { timeout: 5e3, maxBuffer: 1024 * 1024 }).catch((error51) => {
@@ -36609,11 +36853,11 @@ async function streamAndroidPackage(adb, target2, sink, signal) {
 }
 
 // packages/core/src/app-control/commands.ts
-import { execFile as execFile3 } from "node:child_process";
-import { constants as constants3 } from "node:fs";
-import { access as access3, mkdtemp, readdir, rm } from "node:fs/promises";
+import { execFile as execFile4 } from "node:child_process";
+import { constants as constants4 } from "node:fs";
+import { access as access4, mkdtemp, readdir as readdir2, rm as rm2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 
 // packages/shared/src/device-command-diagnostics.ts
 var commands = /* @__PURE__ */ new WeakMap();
@@ -36659,15 +36903,15 @@ function deviceCommandTags(error51) {
 }
 
 // packages/core/src/app-control/commands.ts
-var run = (file3, args, { timeout, input, maxBuffer = 8 * 1024 * 1024 }) => new Promise((resolve8, reject) => {
-  const child = execFile3(file3, args, { encoding: "utf8", timeout, maxBuffer }, (error51, stdout, stderr) => {
+var run2 = (file3, args, { timeout, input, maxBuffer = 8 * 1024 * 1024 }) => new Promise((resolve8, reject) => {
+  const child = execFile4(file3, args, { encoding: "utf8", timeout, maxBuffer }, (error51, stdout, stderr) => {
     if (error51) reject(Object.assign(error51, { stdout, stderr }));
     else resolve8(stdout);
   });
   if (input !== void 0) child.stdin?.end(input);
 });
 var readBinary = (file3, args, { timeout }) => new Promise((resolve8, reject) => {
-  execFile3(file3, args, { encoding: "buffer", timeout, maxBuffer: 64 * 1024 * 1024 }, (error51, stdout) => {
+  execFile4(file3, args, { encoding: "buffer", timeout, maxBuffer: 64 * 1024 * 1024 }, (error51, stdout) => {
     if (error51) reject(error51);
     else resolve8(stdout);
   });
@@ -36676,16 +36920,16 @@ var aapt2;
 async function findAapt2() {
   if (aapt2) return aapt2;
   for (const root of androidSdkRoots()) {
-    const versions = await readdir(join2(root, "build-tools")).catch(() => []);
+    const versions = await readdir2(join3(root, "build-tools")).catch(() => []);
     versions.sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
     for (const version4 of versions) {
-      const path = join2(root, "build-tools", version4, sdkExecutable("aapt2"));
-      if (await access3(path, constants3.X_OK).then(() => true, () => false)) return aapt2 = path;
+      const path = join3(root, "build-tools", version4, sdkExecutable("aapt2"));
+      if (await access4(path, constants4.X_OK).then(() => true, () => false)) return aapt2 = path;
     }
   }
   return null;
 }
-var systemCommands = { run, readBinary, adb: adbPath, aapt2: findAapt2 };
+var systemCommands = { run: run2, readBinary, adb: adbPath, aapt2: findAapt2 };
 function commandOutput(error51) {
   if (error51 === null || typeof error51 !== "object") return String(error51);
   const stderr = "stderr" in error51 && typeof error51.stderr === "string" ? error51.stderr : "";
@@ -36716,11 +36960,11 @@ async function runAdb(commands2, serial, action2, args, timeout = 15e3) {
   }
 }
 async function withTemporaryDirectory(work) {
-  const directory2 = await mkdtemp(join2(tmpdir(), "mobile-dev-app-"));
+  const directory2 = await mkdtemp(join3(tmpdir(), "mobile-dev-app-"));
   try {
     return await work(directory2);
   } finally {
-    await rm(directory2, { recursive: true, force: true });
+    await rm2(directory2, { recursive: true, force: true });
   }
 }
 
@@ -36734,229 +36978,14 @@ function retryableFailure(error51) {
   return error51 instanceof SimulatorUnavailableError === false && error51 instanceof MissingRuntimeError === false;
 }
 
-// packages/core/src/panel-runtime.ts
-import { createHash as createHash2, randomBytes } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
-import { access as access4, constants as constants4, lstat, mkdir, readdir as readdir2, readFile as readFile2, rename, rm as rm2, stat as stat2, writeFile } from "node:fs/promises";
-import { execFile as execFile4 } from "node:child_process";
-import { homedir as homedir2 } from "node:os";
-import { join as join3 } from "node:path";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
-import { promisify as promisify3 } from "node:util";
-var PANEL_RUNTIME_PARTS = ["baguette", "serve-emu", "ios-mirror", "ios-mirror-service.mjs", "resource-saving", "e2e"];
-var E2E_CLI = "e2e/node_modules/e2e/dist/cli/bin.js";
-var locate = async () => fileURLToPath3(new URL("./", import.meta.url));
-async function panelRuntimePath(file3) {
-  return join3(await locate(), file3);
+// packages/core/src/node-runtime.ts
+var builtInNodeMessage = `Mobile Dev cannot start its device streaming and control runtimes in Claude's built-in Node.js. Install Node.js 22.19 or later, turn off "Use built-in Node.js for MCP" in Claude's Settings > Extensions > Advanced settings, then fully restart Claude.`;
+function inBuiltInNode() {
+  return process.versions.electron !== void 0;
 }
-function usePanelRuntime(root) {
-  locate = root;
-}
-var panelRuntimeReleaseSchema = external_exports.object({
-  version: external_exports.string().regex(/^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?$/),
-  url: external_exports.string().url().refine((url2) => /^(?:https|file):/.test(url2), "The runtime must come from https or a local file."),
-  sha256: external_exports.string().regex(/^[0-9a-f]{64}$/),
-  bytes: external_exports.number().int().positive()
-});
-var PanelRuntimeUnavailableError = class extends ExpectedOperationError {
-  constructor(detail, testingOnly) {
-    const runtime = testingOnly ? "Testing Studio runtime" : "device and testing runtime";
-    super("download_failed", `Mobile Dev could not install its ${runtime}: ${detail} Check the internet connection, then try again.`);
-  }
-};
-var RuntimeFailure = class extends Error {
-  reason;
-  constructor(reason, message3) {
-    super(message3);
-    this.reason = reason;
-  }
-};
-var DOWNLOAD_TIMEOUT_MS = 10 * 6e4;
-var STALE_MS = 60 * 6e4;
-var installed = /^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?-[0-9a-f]{12}$/;
-var run2 = promisify3(execFile4);
-function panelRuntimeDirectory(env = process.env, folder = "panel-runtime") {
-  const data = env.CLAUDE_PLUGIN_DATA || env.PLUGIN_DATA;
-  if (folder === "panel-runtime" && data) return join3(data, "panel-runtime");
-  const cache = process.platform === "win32" ? env.LOCALAPPDATA || join3(homedir2(), "AppData", "Local") : join3(homedir2(), "Library", "Caches");
-  return join3(cache, "mobile-dev", folder);
-}
-function downloadedPanelRuntime(release, directory2 = panelRuntimeDirectory(), testingOnly = false) {
-  const target2 = join3(directory2, `${release.version}-${release.sha256.slice(0, 12)}`);
-  let ready;
-  const progress = { phase: "idle", received: 0, total: release.bytes };
-  function ensure() {
-    if (ready) return ready;
-    progress.phase = "checking";
-    progress.received = 0;
-    delete progress.message;
-    ready = prepare(release, directory2, target2, testingOnly, progress).then((root) => {
-      progress.phase = "ready";
-      return root;
-    }, (error51) => {
-      progress.phase = "failed";
-      progress.message = errorText(error51);
-      ready = void 0;
-      throw error51;
-    });
-    return ready;
-  }
-  return { target: target2, ensure, progress };
-}
-async function prepare(release, directory2, target2, testingOnly, progress) {
-  const startedAt = performance.now();
-  const runtime = testingOnly ? "testing" : "panel";
-  if (await complete(target2, release, testingOnly)) {
-    recordPanelRuntime(runtime, "cached", performance.now() - startedAt);
-    return target2;
-  }
-  try {
-    await install(release, directory2, target2, testingOnly, progress);
-  } catch (error51) {
-    const failure3 = error51 instanceof RuntimeFailure ? error51 : new RuntimeFailure("filesystem", errorText(error51));
-    recordPanelRuntime(runtime, "failed", performance.now() - startedAt, void 0, failure3.reason);
-    if (failure3.reason !== "network" && failure3.reason !== "http") captureServerError(failure3, "panel_runtime.prepare", { tags: { panel_runtime_failure: failure3.reason } });
-    throw new PanelRuntimeUnavailableError(failure3.message, testingOnly);
-  }
-  recordPanelRuntime(runtime, "downloaded", performance.now() - startedAt, release.bytes);
-  void removeOtherVersions(directory2, target2).catch(() => {
-  });
-  return target2;
-}
-async function install(release, directory2, target2, testingOnly, progress) {
-  const suffix = randomBytes(6).toString("hex");
-  const archive = join3(directory2, `.download-${suffix}.tar.gz`);
-  const staging = join3(directory2, `.staging-${suffix}`);
-  try {
-    await mkdir(directory2, { recursive: true });
-    progress.phase = "downloading";
-    const url2 = new URL(release.url);
-    await download(url2, archive, release, progress);
-    progress.phase = "installing";
-    await extract(archive, staging, testingOnly);
-    await writeFile(join3(staging, "panel-runtime.json"), JSON.stringify(release) + "\n");
-    try {
-      await rename(staging, target2);
-    } catch (error51) {
-      if (await complete(target2, release, testingOnly) === false) throw error51;
-    }
-  } finally {
-    await rm2(archive, { force: true });
-    await rm2(staging, { recursive: true, force: true });
-  }
-}
-async function complete(target2, release, testingOnly) {
-  try {
-    const marker2 = JSON.parse(await readFile2(join3(target2, "panel-runtime.json"), "utf8"));
-    if (typeof marker2 !== "object" || marker2 === null || ("sha256" in marker2 && marker2.sha256 === release.sha256) === false) return false;
-    const e2eCli = join3(target2, E2E_CLI);
-    await access4(e2eCli);
-    if (testingOnly) return true;
-    await access4(join3(target2, "baguette/Baguette"), constants4.X_OK);
-    for (const name of ["simslim", "avdslim"]) {
-      const executable3 = join3(target2, "resource-saving", name);
-      await access4(executable3, constants4.X_OK);
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function download(url2, destination, release, progress) {
-  let body;
-  if (url2.protocol === "file:") body = createReadStream(fileURLToPath3(url2));
-  else {
-    let response3;
-    try {
-      response3 = await fetch(url2, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    } catch (error51) {
-      throw new RuntimeFailure("network", `the download did not complete (${errorText(error51)}).`);
-    }
-    if (response3.ok === false || response3.body === null) throw new RuntimeFailure("http", `the release returned HTTP ${response3.status}.`);
-    body = Readable.fromWeb(response3.body);
-  }
-  const hash3 = createHash2("sha256");
-  let size = 0;
-  const measure = new Transform({
-    transform(chunk, _encoding, callback) {
-      size += chunk.byteLength;
-      if (size > release.bytes) return callback(new RuntimeFailure("checksum", "the archive is larger than the release it pins."));
-      progress.received = size;
-      hash3.update(chunk);
-      callback(null, chunk);
-    }
-  });
-  try {
-    await pipeline(body, measure, createWriteStream(destination, { flags: "wx", mode: 384 }));
-  } catch (error51) {
-    if (error51 instanceof RuntimeFailure) throw error51;
-    throw new RuntimeFailure(url2.protocol === "file:" ? "filesystem" : "network", `the download did not complete (${errorText(error51)}).`);
-  }
-  if (size !== release.bytes || hash3.digest("hex") !== release.sha256) throw new RuntimeFailure("checksum", "the archive does not match the release it pins.");
-}
-async function extract(archive, staging, testingOnly) {
-  const parts = testingOnly ? ["e2e"] : PANEL_RUNTIME_PARTS;
-  const tar = process.platform === "win32" ? "tar.exe" : "/usr/bin/tar";
-  const { stdout } = await run2(tar, ["-tzf", archive], { maxBuffer: 16 * 1024 * 1024 }).catch((error51) => {
-    throw new RuntimeFailure("archive", `the archive could not be read (${errorText(error51)}).`);
-  });
-  for (const member of stdout.split(/\r?\n/).filter(Boolean)) {
-    const segments = member.replace(/^\.\//, "").split("/");
-    if (/[\\:]/.test(member) || member.startsWith("/") || segments.includes("..") || parts.includes(segments[0]) === false) {
-      throw new RuntimeFailure("archive", "the archive holds files outside the device runtime.");
-    }
-  }
-  await mkdir(staging);
-  await run2(tar, ["-xzf", archive, "-C", staging, "--no-same-owner"]).catch((error51) => {
-    throw new RuntimeFailure("archive", `the archive could not be extracted (${errorText(error51)}).`);
-  });
-  await assertPlainFiles(staging);
-  for (const part of parts) {
-    await access4(join3(staging, part)).catch(() => {
-      throw new RuntimeFailure("archive", `the archive is missing ${part}.`);
-    });
-  }
-  const e2eCli = join3(staging, E2E_CLI);
-  await access4(e2eCli).catch(() => {
-    throw new RuntimeFailure("archive", "the archive is missing the Testing Studio runner.");
-  });
-  if (testingOnly) return;
-  await access4(join3(staging, "baguette/Baguette"), constants4.X_OK).catch(() => {
-    throw new RuntimeFailure("archive", "the simulator backend in the archive is not executable.");
-  });
-  for (const name of ["simslim", "avdslim"]) {
-    const executable3 = join3(staging, "resource-saving", name);
-    await access4(executable3, constants4.X_OK).catch(() => {
-      throw new RuntimeFailure("archive", "a resource optimizer in the archive is not executable.");
-    });
-  }
-}
-async function assertPlainFiles(directory2) {
-  for (const entry2 of await readdir2(directory2, { withFileTypes: true })) {
-    const path = join3(directory2, entry2.name);
-    const stats = await lstat(path);
-    if (stats.isDirectory()) await assertPlainFiles(path);
-    else if (stats.isFile() === false) throw new RuntimeFailure("archive", "the archive holds links or special files.");
-  }
-}
-async function removeOtherVersions(directory2, keep) {
-  const entries = await readdir2(directory2);
-  const versions = [];
-  for (const name of entries) {
-    const path = join3(directory2, name);
-    const mtimeMs = await stat2(path).then((stats) => stats.mtimeMs, () => void 0);
-    if (mtimeMs === void 0) continue;
-    if (name.startsWith(".download-") || name.startsWith(".staging-")) {
-      if (Date.now() - mtimeMs > STALE_MS) await rm2(path, { recursive: true, force: true });
-    } else if (installed.test(name) && path !== keep) versions.push({ path, modified: mtimeMs });
-  }
-  versions.sort((a, b) => b.modified - a.modified);
-  for (const { path } of versions.slice(1)) await rm2(path, { recursive: true, force: true });
-}
-function errorText(error51) {
-  return error51 instanceof Error ? error51.message : String(error51);
+function nodeExecutable() {
+  if (inBuiltInNode()) throw new ExpectedOperationError("unsupported_platform", builtInNodeMessage);
+  return process.execPath;
 }
 
 // packages/core/src/serve-emu.ts
@@ -37248,7 +37277,7 @@ var ServeEmu = class {
     for (const backend2 of this.backends.values()) if (backend2.child) context2.activeBackends++;
     recordAndroidStartupContext(context2);
     const adb = await adbPath();
-    const child = spawn3(process.execPath, [cli, "--host", "127.0.0.1", "--port", url2.port, "--serial", id2, "--max-fps", "30"], {
+    const child = spawn3(nodeExecutable(), [cli, "--host", "127.0.0.1", "--port", url2.port, "--serial", id2, "--max-fps", "30"], {
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       shell: false,
       windowsHide: true,
@@ -39910,8 +39939,8 @@ async function loadVendoredAgentDevice() {
 }
 async function createAppFlowHost(options = {}) {
   const [{ createAppFlowService }, { createManualRecordingService }] = await Promise.all([
-    import("./app-flow-BXQTXC7E.mjs"),
-    import("./manual-TPSDQ7JD.mjs")
+    import("./app-flow-MSW2XEUF.mjs"),
+    import("./manual-2AHB5WCW.mjs")
   ]);
   const listeners = /* @__PURE__ */ new Set();
   const runs = /* @__PURE__ */ new Map();
@@ -39971,7 +40000,6 @@ async function createAppFlowHost(options = {}) {
     promptRelays.set(run5.runId, timer);
   };
   const agentDeviceRoot = vendoredAgentDeviceRoot();
-  const agentDeviceCli = agentDeviceRoot ? `${JSON.stringify(process.execPath)} ${JSON.stringify(join12(agentDeviceRoot, "bin/agent-device.mjs"))}` : void 0;
   const getProjectId = (selectedProjectPath) => createHash5("sha256").update(selectedProjectPath).digest("hex").slice(0, 16);
   const getProjectDir = (selectedProjectId) => join12(dataDir, "app-flows", selectedProjectId);
   const ports = {
@@ -40001,7 +40029,10 @@ async function createAppFlowHost(options = {}) {
       for (const listener of listeners) listener({ ...runId2 ? { runId: runId2 } : {}, seq, event });
     },
     loadAgentDevice: options.loadAgentDevice ?? loadVendoredAgentDevice,
-    agentDeviceCli,
+    // Resolved on use: in Claude's built-in Node.js it fails with the setup instructions.
+    get agentDeviceCli() {
+      return agentDeviceRoot ? `${JSON.stringify(nodeExecutable())} ${JSON.stringify(join12(agentDeviceRoot, "bin/agent-device.mjs"))}` : void 0;
+    },
     screenshotUri(project, slug) {
       return `appflow-image://mobile-dev/${project}/${Buffer.from(slug).toString("base64url")}`;
     }
@@ -43286,7 +43317,7 @@ async function runBundledTest(request, deps) {
     if (deps.onProgress) await writeFile9(progressConfig, progressConfigSource(config2), { mode: 384 });
     await symlink(join19(request.runtime.root, "node_modules"), join19(workspace, "node_modules"), "dir");
     return await spawnRun({
-      command: process.execPath,
+      command: nodeExecutable(),
       commandArgs: [join19(request.runtime.root, "node_modules/e2e/dist/cli/bin.js")],
       cwd: await runnerCwd(deps),
       runPath,
@@ -43308,7 +43339,7 @@ async function runBundledTest(request, deps) {
 async function spawnRun(input) {
   input.signal?.throwIfAborted();
   const wrapsProjectRunner = process.platform === "win32" && !input.commandArgs;
-  const child = input.spawner(wrapsProjectRunner ? process.execPath : input.command, [
+  const child = input.spawner(wrapsProjectRunner ? nodeExecutable() : input.command, [
     ...wrapsProjectRunner ? [input.command] : input.commandArgs ?? [],
     "run",
     input.runPath,
@@ -43381,7 +43412,7 @@ async function runOnce(request, deps) {
     if (generated) void rm5(generated, { force: true });
     if (partial3) void rm5(partial3, { force: true });
   };
-  const child = spawner(process.platform === "win32" ? process.execPath : bin, [
+  const child = spawner(process.platform === "win32" ? nodeExecutable() : bin, [
     ...process.platform === "win32" ? [bin] : [],
     "run",
     runPath,
@@ -50556,7 +50587,7 @@ var TraceSiftClient = class {
     const cwd = await this.projectRoot(options.projectPath);
     const args = ["profile", "build", "--platform", options.platform, ...options.device ? ["--device", options.device] : []];
     try {
-      const iosPath = options.platform === "ios" ? [dirname12(process.execPath), join27(homedir8(), ".rbenv/shims"), join27(homedir8(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter3) : process.env.PATH;
+      const iosPath = options.platform === "ios" ? [dirname12(nodeExecutable()), join27(homedir8(), ".rbenv/shims"), join27(homedir8(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter3) : process.env.PATH;
       if (options.platform === "ios") {
         const profiler = await stat12(join27(cwd, "node_modules", "@callstack", "tracesift-profiler")).catch(() => void 0);
         const podfile = await stat12(join27(cwd, "ios", "Podfile")).catch(() => void 0);
@@ -52431,6 +52462,7 @@ function registerAppIntelligenceTools(server, service) {
 
 // packages/core/src/plugin.ts
 var INSTRUCTIONS = "For mobile app development, read logs, record CPU, memory and FPS, inspect app storage, and query App Intelligence with these tools; control devices with the device_* tools when the server has them. Use mobile_open_app_intel when the user asks to see the app's screen/dependency map, mobile_generate_app_intel to create it, and mobile_app_intel for screen or file dependency questions. Mobile Dev shows no device view here: when the user asks to open or see a simulator or emulator, use the host's own simulator view if it has one, such as Claude Code's iOS Simulator or Android Emulator. Use device IDs from tool results; never invent them. If a task has ambiguous device targets, ask the user with your own question tool when you have one, otherwise in chat; proceed only after they choose. Show recordings with mobile_render_performance_recording and comparisons with mobile_compare_performance_recordings. Before asking the user to capture or choose a TraceSift profile when no path exists yet, use mobile_tracesift_status and report any setup step. For a local CPU or React profile path, use mobile_analyze_profile to show TraceSift findings. See the Mobile Dev skill, when installed, for logs, profiles, App Intelligence, and performance workflows.";
+var BUILT_IN_NODE_INSTRUCTIONS = `Mobile Dev is running in Claude's built-in Node.js, where its device views, device control and test runs cannot start. Before any device work, tell the user: ${builtInNodeMessage}`;
 function configureUI(content) {
   const telemetryEnvironment = resolveTelemetryEnvironment();
   const identity2 = getTelemetryIdentity();
@@ -52444,7 +52476,7 @@ async function createPlugin(html, options = {}) {
   const cpu = options.cpu ?? await createCpuSessions();
   const fps = new DisplayFpsSessions();
   const server = new McpServer({ name: "mobile-dev", version: PLUGIN_VERSION }, {
-    instructions: panel?.instructions ?? INSTRUCTIONS,
+    instructions: [panel?.instructions ?? INSTRUCTIONS, ...inBuiltInNode() ? [BUILT_IN_NODE_INSTRUCTIONS] : []].join(" "),
     // App Flow progress arrives as logging notifications. Without this capability the SDK rejects
     // every sendLoggingMessage, so the app-flow event channel would fail silently.
     capabilities: { logging: {} }
@@ -53807,7 +53839,7 @@ var AgentDeviceRuntime = class {
     const startedAt = performance.now();
     const { directory: directory2 } = this.state ??= await this.createState();
     const client = new Client({ name: "mobile-dev-agent-device", version: "1" });
-    const transport = new StdioClientTransport({ command: process.execPath, args: [this.cli, "mcp"], cwd: directory2, env: this.environment(directory2), stderr: "inherit" });
+    const transport = new StdioClientTransport({ command: nodeExecutable(), args: [this.cli, "mcp"], cwd: directory2, env: this.environment(directory2), stderr: "inherit" });
     client.onclose = () => {
       if (this.closing || this.client !== client) return;
       this.client = void 0;
@@ -53833,7 +53865,7 @@ var AgentDeviceRuntime = class {
   }
   async stopDaemon(directory2) {
     try {
-      await run4(process.execPath, [this.cli, "daemon", "stop", "--state-dir", directory2, "--clean"], {
+      await run4(nodeExecutable(), [this.cli, "daemon", "stop", "--state-dir", directory2, "--clean"], {
         cwd: directory2,
         env: this.environment(directory2),
         timeout: 1e4,
@@ -54994,7 +55026,7 @@ async function startService() {
   starting = (async () => {
     const bundled = import.meta.url.endsWith(".mjs");
     const path = bundled ? await panelRuntimePath("ios-mirror-service.mjs") : fileURLToPath12(new URL("./ios-mirror-service.ts", import.meta.url));
-    const child = spawn15(process.execPath, [path], { detached: true, stdio: "ignore", env: process.env });
+    const child = spawn15(nodeExecutable(), [path], { detached: true, stdio: "ignore", env: process.env });
     let failure3;
     child.on("error", (error51) => {
       failure3 = error51;
@@ -59830,4 +59862,4 @@ content-type/index.js:
    *)
 */
 
-//# debugId=5bab54b7-694c-5c08-993d-810ff97860e1
+//# debugId=63ec1f5b-4344-5455-8ce9-fdd5a1360510
